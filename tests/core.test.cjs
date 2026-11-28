@@ -54,3 +54,13 @@ test('schedule adjustments require scheduled original dates, unique records and 
  assert.throws(()=>C.lesson({...row,changes:[{date:'2026-10-23',kind:'move',toDate:'2026-10-25',time:'25:00'}]}),/新日期/);
  assert.deepEqual(C.lesson({...row,changes}).changes,changes);
 });
+test('settings migration keeps valid choices and clamps invalid legacy values',()=>{
+ const s=C.settings({sound:false,autoSign:'yes',interval:0,lessonPauseUntil:-1});
+ assert.equal(s.sound,false);assert.equal(s.autoSign,true);assert.equal(s.interval,30);assert.equal(s.lessonPauseUntil,0);assert.equal(s.version,2);
+ assert.equal(C.settings({interval:9999}).interval,600);
+ assert.equal(C.settings(null).autoSign,true);
+});
+test('rollcall type only classifies explicit wording and stays unknown otherwise',()=>{
+ assert.equal(C.rollcallType('雷达签到'),'radar');assert.equal(C.rollcallType('数字签到码'),'number');
+ assert.equal(C.rollcallType('扫码签到'),'qr');assert.equal(C.rollcallType('未签到'),'unknown');
+});

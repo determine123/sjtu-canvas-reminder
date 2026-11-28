@@ -137,3 +137,11 @@ test('caption binding accepts only school tabs and only delivers matched text to
  await w.ctx.deliverCaption({text:'现在开始签到',observed:true},{tab:{id:10}});assert.equal(delivered.length,2);
  await w.ctx.unbindCaptions(7);assert.equal(w.data.session.captionBindings[9],undefined);
 });
+test('table alert includes conservative rollcall type and session stats stay local',async()=>{
+ const w=worker();await vm.runInContext('queue',w.ctx);const c={id:'course',url:'https://oc.sjtu.edu.cn/courses/123/external_tools/6650',name:'数学'};w.data.local.courses=[c];w.data.local.settings.coursesEnabled=true;const sender={tab:{id:7,url:c.url},frameId:0};
+ await w.ctx.tableReport({record:{num:'9',created:'',status:'未签到',type:'radar'}},sender);
+ assert.equal(w.notices.length,1);assert.match(w.notices[0].message,/雷达签到/);
+ w.data.session['qrEnabled:7']=true;await w.ctx.foundQR({url},sender);
+ const state=await w.ctx.getState(7);assert.ok(state.stats.startedAt);assert.equal(state.stats.qrFinds,1);
+ assert.equal(JSON.stringify(w.data.local).includes('rollCallToken'),false);
+});

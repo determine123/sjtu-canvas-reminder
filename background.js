@@ -3,8 +3,16 @@ const signControllers=new Map();
 const cancelledSignTabs=new Set();let autoSigningPaused=false;
 let queue=Promise.resolve(),audioCreation;
 const local=chrome.storage.local,session=chrome.storage.session;
-async function config(){const d=await local.get(['settings','courses','lessons']);return {settings:{...Core.defaults,...d.settings},courses:d.courses||[],lessons:d.lessons||[]};}
+async function config(){const d=await local.get(['settings','courses','lessons']);return {settings:Core.settings(d.settings),courses:d.courses||[],lessons:d.lessons||[]};}
 async function log(kind,message){const {logs=[]}=await local.get('logs');await local.set({logs:[{time:Date.now(),kind,message},...logs].slice(0,150)});}
+const typeLabels={radar:'雷达签到',number:'数字签到',qr:'二维码签到',unknown:'签到方式未知'};
+const typeLabel=type=>typeLabels[type]||typeLabels.unknown;
+async function bump(field){
+  const {stats={}}=await session.get('stats');const now=Date.now();
+  if(!Number.isFinite(stats.startedAt))stats.startedAt=now;
+  stats[field]=(Number(stats[field])||0)+1;
+  await session.set({stats});
+}
 async function sound(play){
   if(play){if(!await chrome.offscreen.hasDocument()){audioCreation ||= chrome.offscreen.createDocument({url:'offscreen.html',reasons:['AUDIO_PLAYBACK'],justification:'Play the local attendance reminder sound for up to 30 seconds'}).finally(()=>audioCreation=null);await audioCreation;}}
   if(await chrome.offscreen.hasDocument()){const r=await chrome.runtime.sendMessage({type:'audio',play});if(!r?.ok)throw Error('音频页面没有确认');}
@@ -62,6 +70,7 @@ async function remindLesson(name){
 }
 async function poll(){
   const {settings:s,courses}=await config();if(!s.coursesEnabled)return;
+  await bump('polls');
   const {courseStates={}}=await local.get('courseStates');const tabs=await chrome.tabs.query({});
   for(const c of courses){const state=courseStates[c.id]||{};state.since ||= Date.now();try{
     let tab=tabs.find(t=>(t.url||'').split('?')[0].replace(/\/$/,'')===c.url)||tabs.find(t=>t.id===state.tabId&&/jaccount|\/login/i.test(t.url||''));
@@ -82,12 +91,13 @@ async function tableReport(m,sender){
   if(m.login){if(m.top)await requireLogin(c,st);}else{if(st.loginAlerted)await ack('login:'+c.id);st.loginAlerted=false;if(m.tableFound===true){if(st.healthAlerted)await ack('health:'+c.id);st.healthAlerted=false;st.lastTable=Date.now();}}
   const r=m.record;let alert=false;
   if(r&&typeof r.num==='string'&&/^\d{1,12}$/.test(r.num)&&typeof r.status==='string'&&typeof r.created==='string'&&r.created.length<100&&r.status.length<100){
-    const record={num:r.num,status:r.status,created:r.created,key:r.num+'|'+r.created,active:/未签到|待签到|进行中|签到中/.test(r.status)&&!/已结束|已过期|已关闭/.test(r.status)};
+    const type=['radar','number','qr','unknown'].includes(r.type)?r.type:'unknown';
+    const record={num:r.num,status:r.status,created:r.created,type,key:r.num+'|'+r.created,active:/未签到|待签到|进行中|签到中/.test(r.status)&&!/已结束|已过期|已关闭/.test(r.status)};
     alert=Core.shouldAlert(st.record,record);st.record=record;st.lastRead=Date.now();st.lastTable=Date.now();st.healthAlerted=false;st.status=record.status?'已连接 · '+record.status:'已连接 · 状态未知';
   }else if(m.top&&!m.login&&m.tableFound===true)st.status='已连接 · 等待签到记录';
   else if(m.top&&!m.login&&!st.lastRead)st.status='等待签到表格';
   courseStates[c.id]=st;await local.set({courseStates});
-  if(alert)await notify('course:'+c.id,'发现新签到 · '+c.name,`签到号 ${st.record.num} · ${st.record.status}`,{kind:'table',url:c.url});
+  if(alert)await notify('course:'+c.id,'发现新签到 · '+c.name,`签到号 ${st.record.num} · ${typeLabel(st.record.type)} · ${st.record.status}`,{kind:'table',url:c.url});
 }
 async function startQR(tabId){
   cancelledSignTabs.delete(tabId);
@@ -121,6 +131,7 @@ async function attemptAutoSign(target,tabId,retry=false){
     autoSignLedger[key]={status:'checking',time:now,attempted:false};
     const bounded=Object.fromEntries(Object.entries(autoSignLedger).sort((a,b)=>b[1].time-a[1].time).slice(0,200));
     await local.set({autoSignLedger:bounded});
+    await bump('signAttempts');
     const outcome=await AutoSign.submit(target.url,{signal:controller.signal,beforeSubmit:async()=>{
       if(!(await config()).settings.autoSign||autoSigningPaused||cancelledSignTabs.has(tabId)||!(await session.get('qrEnabled:'+tabId))['qrEnabled:'+tabId])controller.abort();
       controller.signal.throwIfAborted();
@@ -133,6 +144,7 @@ async function attemptAutoSign(target,tabId,retry=false){
 }
 async function foundQR(m,sender){
   const id=sender.tab?.id,target=Core.qr(m.url);if(!target||id===undefined||sender.frameId!==0||!(await session.get('qrEnabled:'+id))['qrEnabled:'+id])throw Error('扫描未启用或二维码无效');
+  await bump('qrFinds');
   const {seenQR={}}=await session.get('seenQR'),now=Date.now();const repeated=Boolean(seenQR[target.key]&&now-seenQR[target.key]<43200000);
   seenQR[target.key]=now;const entries=Object.entries(seenQR).filter(([,time])=>now-time<43200000).sort((a,b)=>b[1]-a[1]).slice(0,200);
   await session.set({seenQR:Object.fromEntries(entries),['qr:'+id]:{url:target.url,time:now}});
@@ -146,9 +158,9 @@ async function foundQR(m,sender){
   return {repeated};
 }
 async function getState(tabId){
-  const data=await config(),extra=await local.get(['courseStates','logs','due']),{pending={}}=await session.get('pending');let qr={running:false,status:'尚未开启'};
+  const data=await config(),extra=await local.get(['courseStates','logs','due']),{pending={},stats={}}=await session.get(['pending','stats']);let qr={running:false,status:'尚未开启'};
   if(Number.isInteger(tabId))try{qr=await chrome.tabs.sendMessage(tabId,{type:'qrState'})||qr;}catch{}
-  const target=(await session.get('qr:'+tabId))['qr:'+tabId];return {...data,...extra,pending,qr:{...qr,canOpen:Core.fresh(target)},autoSign:(await session.get('signResult:'+tabId))['signResult:'+tabId]};
+  const target=(await session.get('qr:'+tabId))['qr:'+tabId];return {...data,...extra,pending,stats,qr:{...qr,canOpen:Core.fresh(target)},autoSign:(await session.get('signResult:'+tabId))['signResult:'+tabId]};
 }
 async function dispatch(m,sender){
   switch(m.type){

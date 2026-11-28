@@ -1,4 +1,4 @@
-const $=id=>document.getElementById(id);let tabId,state,loading=false,refreshTimer;
+const $=id=>document.getElementById(id);let tabId,state,loading=false,refreshTimer,sessionState=null;
 function message(text){$('message').textContent=text;$('message').hidden=!text;}
 async function send(type,data={}){const result=await chrome.runtime.sendMessage({type,...data});if(!result?.ok)throw Error(result?.error||'插件未响应，请重新加载');return result;}
 function element(tag,text,className){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(className)e.className=className;return e;}
@@ -30,6 +30,12 @@ function render(){
   $('autoRetry').hidden=!state.settings.autoSign||!result||!['needs-login','cancelled'].includes(result.status);$('autoRetry').disabled=!q.running||!q.canOpen;$('qrStatus').textContent=q.status||'尚未开启';$('qrTime').textContent=q.lastScan?'最近扫描 '+time(q.lastScan)+(q.width?' · '+q.width+'×'+q.height:''):'每 2.5 秒检查可见课堂画面';
   $('qrPill').textContent=q.running?'已开启':'未开启';$('qrPill').classList.toggle('on',Boolean(q.running));$('scanDot').classList.toggle('on',Boolean(q.running));
   $('qrStart').disabled=Boolean(q.running);$('qrStop').disabled=!q.running;$('qrOpen').disabled=!q.canOpen;
+  const pill=$('sessionPill');
+  if(sessionState===null){pill.textContent='未检查';pill.className='pill';$('sessionStatus').textContent='尚未检查学校登录';$('sessionHint').textContent='检查仅读取本机 Cookie，不访问签到接口或提交请求';}
+  else if(sessionState.ready){pill.textContent='已就绪';pill.className='pill on';$('sessionStatus').textContent='本机已有学校登录凭据';$('sessionHint').textContent='提交仍只发往学校官方签到接口，请上课前核对开关。';}
+  else{pill.textContent='需要登录';pill.className='pill bad';$('sessionStatus').textContent='未读取到学校登录凭据';$('sessionHint').textContent='请先打开学校签到页完成登录，再回到这里检查。';}
+  const s=state.stats||{},since=Number(s.startedAt)||Date.now(),minutes=Math.max(1,Math.ceil((Date.now()-since)/60000));
+  $('runtimeStats').textContent=`本次会话：运行 ${minutes} 分钟 · 表格检查 ${Number(s.polls)||0} 次 · 二维码 ${Number(s.qrFinds)||0} 次 · 签到提交 ${Number(s.signAttempts)||0} 次`;
   const pending=Object.entries(state.pending||{}).sort((a,b)=>b[1].time-a[1].time);$('noticeCount').textContent=pending.length;$('ackAll').disabled=!pending.length;$('notices').replaceChildren();
   if(!pending.length)$('notices').append(empty('暂时没有待处理提醒','放心上课，我们会留意新的签到。'));
   for(const [id,n] of pending){const box=element('div',undefined,'item');box.append(element('div',n.title,'item-title'),element('p',n.message),element('small',time(n.time)));const buttons=element('div',undefined,'item-actions');if(n.kind==='qr'||n.url)buttons.append(action('打开查看 ↗',()=>send('openNotice',{id})));buttons.append(action('已收到',()=>send('ack',{id})));box.append(buttons);$('notices').append(box);}
@@ -44,6 +50,8 @@ async function refresh(){if(loading)return;loading=true;try{state=await send('st
 async function run(type,data={}){message('');try{const r=await send(type,data);if(r.audioStopped===false)message('通知已处理，但声音停止失败，请重新加载插件');await refresh();return true;}catch(e){message(e.message);return false;}}
 for(const button of document.querySelectorAll('[data-page]'))button.onclick=()=>{for(const b of document.querySelectorAll('[data-page]')){const selected=b===button;b.classList.toggle('selected',selected);b.setAttribute('aria-selected',String(selected));}for(const p of document.querySelectorAll('.page'))p.hidden=p.id!==button.dataset.page;message('');};
 for(const [id,type] of [['openMonitor','openMonitor'],['qrStart','qrStart'],['qrStop','qrStop'],['qrOpen','qrOpen'],['autoRetry','autoRetry'],['test','test'],['clearLogs','clearLogs']])$(id).onclick=async()=>{const b=$(id);b.disabled=true;await run(type,{tabId});if(['test','clearLogs','openMonitor'].includes(id))b.disabled=false;};
+$('checkSession').onclick=async()=>{const b=$('checkSession');b.disabled=true;message('');try{sessionState=await send('sessionCheck');render();}catch(e){message(e.message);}finally{b.disabled=false;}};
+$('openLogin').onclick=async()=>{await run('openSchoolLogin');};
 for(const id of ['ackAll','stopSound'])$(id).onclick=()=>run('ack');
 for(const key of ['autoSign','coursesEnabled','lessonsEnabled','sound','autoOpen','interval'])$(key).onchange=async()=>{const value=key==='interval'?Number($(key).value):$(key).checked;await run('saveSettings',{settings:{[key]:value}});};
 $('pauseLessons').onclick=async()=>{const date=$('lessonPauseDate').value;if(!date){message('请先选择暂停截止日期');return;}await run('saveSettings',{settings:{lessonPauseUntil:Date.parse(date+'T23:59:59+08:00')}});};

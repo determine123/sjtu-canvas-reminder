@@ -1,5 +1,19 @@
 (function(root){
-  const defaults={autoSign:true,coursesEnabled:false,lessonsEnabled:false,lessonPauseUntil:0,autoOpen:false,sound:true,interval:60};
+  const defaults={version:2,autoSign:true,coursesEnabled:false,lessonsEnabled:false,lessonPauseUntil:0,autoOpen:false,sound:true,interval:60};
+  function settings(input){
+    const out={...defaults},raw=input&&typeof input==='object'?input:{};
+    for(const key of ['autoSign','coursesEnabled','lessonsEnabled','autoOpen','sound'])if(typeof raw[key]==='boolean')out[key]=raw[key];
+    const interval=Number(raw.interval);if(Number.isFinite(interval))out.interval=Math.min(600,Math.max(30,Math.round(interval)));
+    const pause=Number(raw.lessonPauseUntil);if(Number.isFinite(pause)&&pause>=0)out.lessonPauseUntil=pause;
+    return out;
+  }
+  function rollcallType(text){
+    const s=String(text||'');
+    if(/雷达|定位|gps|location/i.test(s))return 'radar';
+    if(/数字|签到码|数字码|number/i.test(s))return 'number';
+    if(/二维码|扫码|qr/i.test(s))return 'qr';
+    return 'unknown';
+  }
   function qr(value){
     try{if(typeof value!=='string'||value.length>8192)return null;const u=new URL(value);
       if(u.protocol!=='https:'||u.hostname!=='mlearning.sjtu.edu.cn'||u.port||u.username||u.password||u.hash||u.pathname!=='/lms/mobile2/forscan/')return null;
@@ -61,11 +75,11 @@
       const map={num:labels.findIndex(x=>/签到号|签到编号/.test(x)),status:labels.findIndex(x=>/状态/.test(x)),time:labels.findIndex(x=>/创建时间|开始时间|发起时间/.test(x))};
       if(map.num>=0){maps.set(t,map);if(owner(t))owners.set(owner(t),map);}
     }
-    for(const t of tables){const m=maps.get(t)||owners.get(owner(t));if(!m)continue;for(const row of t.querySelectorAll('tr')){const c=[...row.querySelectorAll(':scope > td')].map(e=>clean(e.textContent));const num=c[m.num];if(!/^\d{1,12}$/.test(num||''))continue;const status=c[m.status]||'',created=c[m.time]||'';records.push({num,status,created,key:num+'|'+created,active:/未签到|待签到|进行中|签到中/.test(status)&&!/已结束|已过期|已关闭/.test(status)});}}
+    for(const t of tables){const m=maps.get(t)||owners.get(owner(t));if(!m)continue;for(const row of t.querySelectorAll('tr')){const c=[...row.querySelectorAll(':scope > td')].map(e=>clean(e.textContent));const num=c[m.num];if(!/^\d{1,12}$/.test(num||''))continue;const status=c[m.status]||'',created=c[m.time]||'';const rowText=c.join(' ');records.push({num,status,created,key:num+'|'+created,type:rollcallType(rowText),active:/未签到|待签到|进行中|签到中/.test(status)&&!/已结束|已过期|已关闭/.test(status)});}}
     const unique=new Map();for(const r of records)if(!unique.has(r.key)||r.status)unique.set(r.key,r);
     return [...unique.values()].sort((a,b)=>{const x=Date.parse(a.created.replace(/-/g,'/')),y=Date.parse(b.created.replace(/-/g,'/'));return Number.isFinite(y)&&Number.isFinite(x)?y-x:Number.isFinite(y)?1:Number.isFinite(x)?-1:0;})[0]||null;
   }
   function shouldAlert(previous,record){return Boolean(record?.active&&(!previous||previous.key!==record.key||!previous.active));}
-  root.Core={defaults,qr,fresh,course,dateOf,lesson,nextLesson,table,shouldAlert};
+  root.Core={defaults,settings,rollcallType,qr,fresh,course,dateOf,lesson,nextLesson,table,shouldAlert};
   if(typeof module!=='undefined')module.exports=root.Core;
 })(globalThis);
