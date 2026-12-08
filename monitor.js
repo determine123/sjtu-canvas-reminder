@@ -1,5 +1,19 @@
 const $=id=>document.getElementById(id);let tabId,stream,timer,roi,autoROI,drag,running=false,busy=false,frames=0,epoch=0,staticFrame=false;
-const reports=new Map();let boostUntil=0,captionsActive=false;
+const reports=new Map();let boostUntil=0,captionsActive=false,refreshed=false,originalLiveUrl='',independentUrl='';
+const rawLiveTab=new URLSearchParams(location.search).get('liveTab');
+const liveTab=rawLiveTab!==null&&/^\d+$/.test(rawLiveTab)?Number(rawLiveTab):null;
+async function schoolLiveTab(){
+ if(!Number.isSafeInteger(liveTab))return null;
+ const tab=await chrome.tabs.get(liveTab).catch(()=>null);
+ if(!tab?.url)return null;
+ try{const url=new URL(tab.url);return url.protocol==='https:'&&/(^|\.)sjtu\.edu\.cn$/.test(url.hostname)?tab:null;}catch{return null;}
+}
+async function refreshLiveOnce(){
+ if(refreshed||!$('refreshLive').checked)return;
+ refreshed=true;
+ try{const result=await send('refreshLive',{tabId:liveTab,expectedUrl:originalLiveUrl});$('refreshResult').textContent=result.message||'已请求刷新直播并追帧。';}
+ catch(e){$('refreshResult').textContent=e.message;}
+}
 const acceptHint=HintPolicy.gate();
 const voice=VoiceHints.create({onText:text=>handleHint(text,'voice'),onStatus:status=>{$('voiceStatus').textContent=status;}});
 function handleHint(text,source){
@@ -33,6 +47,7 @@ async function reportTarget(code,token){
     const result=response.signResult;$('result').textContent=result?.message||'已识别签到码并发出提醒，请打开学校页面完成签到';$('open').disabled=false;$('retry').hidden=!result||!['needs-login','cancelled'].includes(result.status);
     $('status').textContent=result?.status==='success'?'服务端确认签到成功 · 请核对记录':'已发现签到码 · '+(result?'查看右侧处理结果':'已提醒');
     const t=result?.timings;$('signTiming').textContent=t?`登录准备 ${t.authMs} ms / 接口 ${t.requestMs} ms / 总计 ${t.totalMs} ms`:`处理 ${Math.round(performance.now()-now)} ms`;
+    await refreshLiveOnce();
   }catch(e){if(token===epoch)$('result').textContent='签到处理失败：'+e.message;}finally{item.pending=false;}
 }
 async function analyze(submit){
@@ -41,6 +56,7 @@ async function analyze(submit){
     const elapsed=Math.round(performance.now()-start);$('decodeTiming').textContent=elapsed+' ms';
     frames++;$('frames').textContent=frames;$('lastScan').textContent=new Date().toLocaleTimeString('zh-CN');$('codes').textContent=decoded.codes.length;
     diagnostics([`本帧耗时 ${elapsed} ms · ${decoded.passes.join(' + ')}`,...decoded.codes.map(c=>c.engine+'：'+c.description),...(decoded.codes.length?[]:['未解出二维码。请确认预览清晰完整，或框选放大。'])]);
+    const independent=decoded.codes.find(c=>c.independent);if(independent){independentUrl=independent.independent;$('independentResult').hidden=false;}
     const targets=decoded.codes.filter(c=>c.target);
     if(!submit){$('result').textContent=targets.length?'测试截图中识别到有效签到二维码（仅测试，未提交）':decoded.codes.length?'已解出二维码，但不是完整有效的上交签到链接':'截图中暂未解出二维码';return;}
     if(targets[0]?.region)autoROI=targets[0].region;
@@ -60,7 +76,7 @@ $('start').onclick=async()=>{
   try{
     $('status').textContent='请选择课堂标签页、窗口或屏幕进行共享';
     const selected=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:10,max:15}},audio:$('voiceHints').checked});
-    stream=selected;$('status').textContent='已选择共享来源，等待首帧画面';video.srcObject=stream;let playbackTimer;try{await Promise.race([video.play(),new Promise((_,reject)=>{playbackTimer=setTimeout(()=>reject(Error('共享来源未产生视频帧，请重新选择课堂画面')),8000);})]);}finally{clearTimeout(playbackTimer);}await send('monitorStart');epoch++;running=true;staticFrame=false;roi=null;autoROI=null;reports.clear();$('captureRate').textContent=(stream.getVideoTracks()[0].getSettings().frameRate||'未知')+' fps';$('clearROI').disabled=false;$('start').disabled=true;$('stop').disabled=false;
+    stream=selected;$('status').textContent='已选择共享来源，等待首帧画面';video.srcObject=stream;let playbackTimer;try{await Promise.race([video.play(),new Promise((_,reject)=>{playbackTimer=setTimeout(()=>reject(Error('共享来源未产生视频帧，请重新选择课堂画面')),8000);})]);}finally{clearTimeout(playbackTimer);}await send('monitorStart');epoch++;running=true;staticFrame=false;refreshed=false;independentUrl='';$('independentResult').hidden=true;$('refreshResult').textContent='';roi=null;autoROI=null;reports.clear();$('captureRate').textContent=(stream.getVideoTracks()[0].getSettings().frameRate||'未知')+' fps';$('clearROI').disabled=false;$('start').disabled=true;$('stop').disabled=false;
     stream.getVideoTracks()[0].addEventListener('ended',()=>{if(running)stop();});if($('voiceHints').checked)startVoice();await tick();
   }catch(e){for(const track of stream?.getTracks()||[])track.stop();stream=null;$('status').textContent=e.name==='NotAllowedError'?'未开始共享：请重新选择课堂标签页、窗口或屏幕':'无法开始扫描：'+e.message;}
 };
@@ -71,5 +87,6 @@ function point(e){const rect=canvas.getBoundingClientRect();return {x:Math.min(1
 canvas.onpointerdown=e=>{if(!work.width)return;drag=point(e);canvas.setPointerCapture(e.pointerId);};canvas.onpointermove=e=>{if(!drag)return;const p=point(e);roi={x:Math.min(drag.x,p.x),y:Math.min(drag.y,p.y),w:Math.abs(drag.x-p.x),h:Math.abs(drag.y-p.y)};preview();};canvas.onpointerup=()=>{drag=null;if(roi&&(roi.w<.01||roi.h<.01))roi=null;preview();if(staticFrame)analyze(false);};
 $('clearROI').onclick=()=>{roi=null;autoROI=null;preview();if(staticFrame)analyze(false);};
 $('loginCheck').onclick=()=>checkLogin();$('loginOpen').onclick=()=>send('openSchoolLogin').catch(e=>{$('loginStatus').textContent=e.message;});
+$('openIndependent').onclick=()=>{if(independentUrl)chrome.tabs.create({url:independentUrl});};
 async function checkLogin(){try{const r=await send('sessionCheck');$('loginStatus').textContent=r.ready?'已检测到学校凭据（是否有效以接口为准）':'尚无学校签到凭据；建议先打开学校页完成登录';}catch(e){$('loginStatus').textContent='检查失败：'+e.message;}}
-(async()=>{try{tabId=(await chrome.tabs.getCurrent()).id;const data=await send('state');$('autoSign').checked=data.settings.autoSign;await checkLogin();await refreshCaptions();await ScanEngine.ready();$('status').textContent='ZBar 引擎就绪，请选择课堂画面或导入截图检查';$('start').disabled=false;$('file').disabled=false;diagnostics(['本地 ZBar WASM 引擎已加载','使用系统共享选择器获取真实画面，不依赖活动标签页截图权限。']);}catch(e){$('status').textContent='初始化失败：'+e.message;}})();
+(async()=>{try{tabId=(await chrome.tabs.getCurrent()).id;const live=await schoolLiveTab();if(live){originalLiveUrl=live.url;$('refresh-option').hidden=false;}const data=await send('state');$('autoSign').checked=data.settings.autoSign;await checkLogin();await refreshCaptions();await ScanEngine.ready();$('status').textContent='ZBar 引擎就绪，请选择课堂画面或导入截图检查';$('start').disabled=false;$('file').disabled=false;diagnostics(['本地 ZBar WASM 引擎已加载','使用系统共享选择器获取真实画面，不依赖活动标签页截图权限。']);}catch(e){$('status').textContent='初始化失败：'+e.message;}})();

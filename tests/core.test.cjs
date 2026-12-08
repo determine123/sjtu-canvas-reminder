@@ -4,6 +4,12 @@ test('QR accepts reordered parameters but rejects spoofed hosts, duplicates and 
  assert.ok(C.qr(url));assert.ok(C.qr('https://mlearning.sjtu.edu.cn/lms/mobile2/forscan/?signHistoryId=h&rollCallToken=t&courseCode=c'));
  for(const x of [url.replace('https:','http:'),url.replace('sjtu.edu.cn','sjtu.edu.cn.evil.test'),url+'&signHistoryId=duplicate',url.replace('Token=t','Token='),url.replace('https://','https://u:p@'),url+'#fake','javascript:alert(1)'])assert.equal(C.qr(x),null);
 });
+test('independent SJTU sign-in QR is recognized for display but never auto-submitted',()=>{
+ assert.ok(C.otherQr('https://qiandao.sjtu.edu.cn/qd.php?x=1'));
+ assert.equal(C.otherQr('http://qiandao.sjtu.edu.cn/qd.php'),null);
+ assert.equal(C.otherQr('https://qiandao.sjtu.edu.cn.evil.test/qd.php'),null);
+ assert.equal(C.otherQr('https://qiandao.sjtu.edu.cn/other.php'),null);
+});
 test('QR recent-entry expiry is independent of server validity',()=>{
  assert.equal(C.fresh({url,time:1000},2000),true);assert.equal(C.fresh({url,time:1000},301000),false);assert.equal(C.fresh({url,time:3000},2000),false);assert.equal(C.fresh({url}),false);
 });
@@ -55,10 +61,19 @@ test('schedule adjustments require scheduled original dates, unique records and 
  assert.deepEqual(C.lesson({...row,changes}).changes,changes);
 });
 test('settings migration keeps valid choices and clamps invalid legacy values',()=>{
- const s=C.settings({sound:false,autoSign:'yes',interval:0,lessonPauseUntil:-1});
- assert.equal(s.sound,false);assert.equal(s.autoSign,true);assert.equal(s.interval,30);assert.equal(s.lessonPauseUntil,0);assert.equal(s.version,2);
+ const s=C.settings({sound:false,autoSign:'yes',interval:0,lessonPauseUntil:-1,lessonLeadMinutes:999});
+ assert.equal(s.sound,false);assert.equal(s.autoSign,true);assert.equal(s.interval,30);assert.equal(s.lessonPauseUntil,0);assert.equal(s.lessonLeadMinutes,120);assert.equal(s.version,2);
  assert.equal(C.settings({interval:9999}).interval,600);
+ assert.equal(C.settings({lessonLeadMinutes:-5}).lessonLeadMinutes,0);
+ assert.equal(C.settings(null).lessonLeadMinutes,30);
  assert.equal(C.settings(null).autoSign,true);
+});
+test('lesson reminder lead minutes are configurable and used for moved classes',()=>{
+ const now=Date.parse('2026-10-15T22:00:00+08:00');
+ assert.equal(C.nextLesson(row,now,{},0).when,Date.parse('2026-10-16T00:10:00+08:00'));
+ assert.equal(C.nextLesson(row,now,{},45).when,Date.parse('2026-10-15T23:25:00+08:00'));
+ const changed={...row,changes:[{date:'2026-10-23',kind:'move',toDate:'2026-10-25',time:'14:30'}]};
+ assert.equal(C.nextLesson(changed,Date.parse('2026-10-16T20:00:00+08:00'),{},10).when,Date.parse('2026-10-25T14:20:00+08:00'));
 });
 test('rollcall type only classifies explicit wording and stays unknown otherwise',()=>{
  assert.equal(C.rollcallType('雷达签到'),'radar');assert.equal(C.rollcallType('数字签到码'),'number');

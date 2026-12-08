@@ -1,4 +1,4 @@
-importScripts('core.js','auto-sign.js','hint-policy.js','hint-background.js');
+importScripts('core.js','auto-sign.js','hint-policy.js','hint-background.js','push.js');
 const signControllers=new Map();
 const cancelledSignTabs=new Set();let autoSigningPaused=false;
 let queue=Promise.resolve(),audioCreation;
@@ -21,8 +21,12 @@ async function badge(){const {pending={}}=await session.get('pending');const n=O
 async function notify(id,title,message,target){
   const {pending={}}=await session.get('pending');pending[id]={title,message,time:Date.now(),...target};await session.set({pending});await badge();
   try{await chrome.notifications.create(id,{type:'basic',iconUrl:'icons/128.png',title,message,requireInteraction:true,buttons:[{title:'打开查看'},{title:'已收到'}]});}catch{await log('error','系统通知不可用，请检查 Windows 通知设置');}
-  if((await config()).settings.sound)try{await sound(true);}catch{await log('error','提示音未能播放，请使用测试提醒检查');}
+  const settings=(await config()).settings;
+  if(settings.sound)try{await sound(true);}catch{await log('error','提示音未能播放，请使用测试提醒检查');}
   await log(target.kind,message);
+  if(settings.mobilePush&&['table','lesson','qr','test'].includes(target.kind)){
+    await Push.send(settings,title,message,{permissions:chrome.permissions,onResult:entry=>log('push',entry.message)}).catch(()=>log('push','手机推送处理失败'));
+  }
 }
 async function requireLogin(course,state){
   state.status='需要登录';if(state.loginAlerted)return;state.loginAlerted=true;
@@ -54,7 +58,7 @@ async function plan(){
   if(s.lessonPauseUntil&&s.lessonPauseUntil<=now){s.lessonPauseUntil=0;await local.set({settings:s});}
   if(s.lessonsEnabled){
     if(s.lessonPauseUntil>now)await chrome.alarms.create('lesson:resume',{when:s.lessonPauseUntil});
-    else for(const row of lessons){const event=Core.nextLesson(row,now,sentLessons);if(event){due['lesson:'+row.id]={...event,row};await chrome.alarms.create('lesson:'+row.id,{when:event.when});}}
+    else for(const row of lessons){const event=Core.nextLesson(row,now,sentLessons,s.lessonLeadMinutes);if(event){due['lesson:'+row.id]={...event,row};await chrome.alarms.create('lesson:'+row.id,{when:event.when});}}
     await chrome.alarms.create('plan',{periodInMinutes:60});
   }
   await local.set({due,sentLessons});
@@ -164,12 +168,38 @@ async function getState(tabId){
 }
 async function dispatch(m,sender){
   switch(m.type){
-    case 'openMonitor':await chrome.windows.create({url:chrome.runtime.getURL('monitor.html'),type:'normal',width:1280,height:900});break;
+    case 'openMonitor':{
+      const [live]=await chrome.tabs.query({active:true,currentWindow:true});
+      const liveId=live?.url&&/^https:\/\/(?:[a-z0-9-]+\.)*sjtu\.edu\.cn\//i.test(live.url)?live.id:'';
+      await chrome.windows.create({url:chrome.runtime.getURL('monitor.html')+(liveId?'?liveTab='+liveId:''),type:'normal',width:1280,height:900});break;
+    }
     case 'captionTabs':return await captionTabs();
     case 'captionBind':return await bindCaptions(m.tabId,m.sourceId);
     case 'captionUnbind':await unbindCaptions(m.tabId);break;
     case 'attendanceHint':return await attendanceHint(m);
     case 'sessionCheck':return await AutoSign.sessionStatus();
+    case 'refreshLive':{
+      const tab=await chrome.tabs.get(m.tabId).catch(()=>null);
+      if(!tab?.url||!/^https:\/\/(?:[a-z0-9-]+\.)*sjtu\.edu\.cn\//i.test(tab.url))throw Error('原直播标签页无效，跳过刷新。');
+      if(m.expectedUrl!==tab.url)return {message:'原直播标签页已变化，跳过刷新。'};
+      await chrome.tabs.reload(tab.id);
+      const attempts=Math.min(15,Math.max(1,Number(m.attempts)||15)),delay=Math.min(1000,Math.max(1,Number(m.delay)||1000));
+      for(let i=0;i<attempts;i++){
+        await new Promise(resolve=>setTimeout(resolve,delay));
+        const current=await chrome.tabs.get(tab.id).catch(()=>null);
+        if(!current||current.url!==tab.url)return {message:'原直播标签页已变化，跳过追帧。'};
+        if(current.status!=='complete')continue;
+        const result=await chrome.tabs.sendMessage(tab.id,{type:'catchUpLive'}).catch(()=>null);
+        if(result)return {message:result};
+      }
+      return {message:'直播尚未恢复播放，请切回直播页检查。'};
+    }
+    case 'catchUpLive':{
+      const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
+      if(!tab?.id||!/^https:\/\/(?:[a-z0-9-]+\.)*sjtu\.edu\.cn\//i.test(tab.url||''))throw Error('请先打开并播放交大直播标签页，再试一次。');
+      const result=await chrome.tabs.sendMessage(tab.id,{type:'catchUpLive'}).catch(()=>null);
+      return {message:result||'页面脚本未就绪，请刷新直播页后重试。'};
+    }
     case 'openSchoolLogin':await chrome.tabs.create({url:'https://mlearning.sjtu.edu.cn/lms/mobile/'});break;
     case 'monitorStart':case 'monitorStop':case 'monitorFound':{
       const tab=await chrome.tabs.get(m.tabId);if(tab.url!==chrome.runtime.getURL('monitor.html'))throw Error('扫描器页面无效');
@@ -188,7 +218,8 @@ async function dispatch(m,sender){
     case 'qrFound':return await foundQR(m,sender);
     case 'qrOpen':{const target=(await session.get('qr:'+m.tabId))['qr:'+m.tabId];if(!Core.fresh(target))throw Error('没有近期二维码，请回到课堂重新扫描');await chrome.tabs.create({url:Core.qr(target.url).url});await ack('qr:'+m.tabId);break;}
     case 'tableReport':await tableReport(m,sender);break;
-    case 'saveSettings':{const {settings:s}=await config();const p=m.settings||{};if(p.autoSign===true)autoSigningPaused=false;for(const key of ['autoSign','coursesEnabled','lessonsEnabled','autoOpen','sound'])if(typeof p[key]==='boolean')s[key]=p[key];if(p.interval!==undefined)s.interval=Math.min(600,Math.max(30,Number(p.interval)||60));if(p.lessonPauseUntil!==undefined){if(typeof p.lessonPauseUntil!=='number'||!Number.isFinite(p.lessonPauseUntil)||p.lessonPauseUntil<0)throw Error('暂停截止时间不正确');const now=Date.now();if(p.lessonPauseUntil>now+365*86400000)throw Error('暂停时间最多设置为一年内');s.lessonPauseUntil=p.lessonPauseUntil>now?p.lessonPauseUntil:0;}await local.set({settings:s});if(!s.sound)await sound(false);await plan();if(s.coursesEnabled)await poll();break;}
+    case 'saveSettings':{const {settings:s}=await config();const p=m.settings||{};if(p.autoSign===true)autoSigningPaused=false;for(const key of ['autoSign','coursesEnabled','lessonsEnabled','autoOpen','sound'])if(typeof p[key]==='boolean')s[key]=p[key];if(p.interval!==undefined)s.interval=Math.min(600,Math.max(30,Number(p.interval)||60));if(p.lessonLeadMinutes!==undefined){const lead=Number(p.lessonLeadMinutes);if(!Number.isInteger(lead)||lead<0||lead>120)throw Error('提前提醒分钟数需为 0 至 120 的整数');s.lessonLeadMinutes=lead;}if(p.lessonPauseUntil!==undefined){if(typeof p.lessonPauseUntil!=='number'||!Number.isFinite(p.lessonPauseUntil)||p.lessonPauseUntil<0)throw Error('暂停截止时间不正确');const now=Date.now();if(p.lessonPauseUntil>now+365*86400000)throw Error('暂停时间最多设置为一年内');s.lessonPauseUntil=p.lessonPauseUntil>now?p.lessonPauseUntil:0;}const pushKeys=['mobilePush','pushplusToken','serverchanSendKey','telegramBotToken','telegramChatId'];const normalized=Core.settings(Object.fromEntries(pushKeys.filter(key=>p[key]!==undefined).map(key=>[key,p[key]])));for(const key of pushKeys)if(p[key]!==undefined)s[key]=normalized[key];await local.set({settings:s});if(!s.sound)await sound(false);await plan();if(s.coursesEnabled)await poll();break;}
+    case 'testPush':{const {settings:s}=await config();if(!s.mobilePush)throw Error('请先开启手机推送');const results=await Push.send(s,'签到提醒测试','这是一条测试推送；接口接受不代表手机已收到。',{permissions:chrome.permissions,onResult:entry=>log('push',entry.message)});return {message:results.length?results.map(r=>r.message).join('；'):'未填写任何推送服务密钥'};}
     case 'addCourse':{const c=Core.course(m.course),{courses}=await config();if(courses.some(x=>x.id===c.id))throw Error('这门课程已经添加');if(courses.length>=20)throw Error('最多添加 20 门监控课程');await local.set({courses:[...courses,c]});if((await config()).settings.coursesEnabled)await poll();break;}
     case 'removeCourse':{const {courses}=await config(),{courseStates={}}=await local.get('courseStates');delete courseStates[m.id];await local.set({courses:courses.filter(c=>c.id!==m.id),courseStates});await ack('course:'+m.id,'login:'+m.id,'health:'+m.id);break;}
     case 'openCourse':{const c=(await config()).courses.find(c=>c.id===m.id);if(!c)throw Error('课程不存在');await chrome.tabs.create({url:c.url});break;}

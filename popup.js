@@ -40,9 +40,11 @@ function render(){
   if(!pending.length)$('notices').append(empty('暂时没有待处理提醒','放心上课，我们会留意新的签到。'));
   for(const [id,n] of pending){const box=element('div',undefined,'item');box.append(element('div',n.title,'item-title'),element('p',n.message),element('small',time(n.time)));const buttons=element('div',undefined,'item-actions');if(n.kind==='qr'||n.url)buttons.append(action('打开查看 ↗',()=>send('openNotice',{id})));buttons.append(action('已收到',()=>send('ack',{id})));box.append(buttons);$('notices').append(box);}
   for(const key of ['autoSign','coursesEnabled','lessonsEnabled','sound','autoOpen'])$(key).checked=Boolean(state.settings[key]);$('interval').value=state.settings.interval;
+  $('lessonLeadMinutes').value=Number(state.settings.lessonLeadMinutes)||0;
+  for(const key of ['mobilePush','pushplusToken','serverchanSendKey','telegramBotToken','telegramChatId'])if(key==='mobilePush')$(key).checked=Boolean(state.settings[key]);else $(key).value=state.settings[key]||'';
   $('courseList').replaceChildren();if(!state.courses.length)$('courseList').append(empty('还没有监控课程','添加课程编号，或粘贴签到工具地址。'));
   for(const c of state.courses){const status=state.courseStates?.[c.id]||{};const box=element('div',undefined,'item');box.append(element('div',c.name,'item-title'),element('p',state.settings.coursesEnabled?(status.status||'等待检查'):'监控已关闭'));if(status.lastRead)box.append(element('small','最近识别 '+time(status.lastRead)));const buttons=element('div',undefined,'item-actions');buttons.append(action('打开课程 ↗',()=>send('openCourse',{id:c.id})),action('移除',()=>send('removeCourse',{id:c.id}),true));box.append(buttons);$('courseList').append(box);}
-  $('lessonList').replaceChildren();if(!state.lessons.length)$('lessonList').append(empty('还没有课前提醒','按课表添加课程，提前 30 分钟提醒。'));
+  $('lessonList').replaceChildren();if(!state.lessons.length)$('lessonList').append(empty('还没有课前提醒',`按课表添加课程，提前 ${Number(state.settings.lessonLeadMinutes)||0} 分钟提醒。`));
   for(const r of state.lessons){const box=element('div',undefined,'item');box.append(element('div',r.name,'item-title'),element('p','周'+r.days.map(d=>'一二三四五六日'[d-1]).join('、')+' '+r.time+' · '+({all:'每周',odd:'单周',even:'双周'}[r.weeks])));box.append(element('small',r.from+' 至 '+r.to+(r.location?' · '+r.location:'')));const due=state.due?.['lesson:'+r.id];box.append(element('small',state.settings.lessonsEnabled?(paused?'课前提醒暂停中':due?'下次提醒 '+time(due.when)+(due.moved?' · 改期':''):'当前无待提醒日期'):'课前提醒已关闭'));box.append(lessonChangeForm(r),action('移除',()=>send('removeLesson',{id:r.id}),true));$('lessonList').append(box);}
   $('logs').replaceChildren();for(const log of (state.logs||[]).slice(0,10)){const row=element('div',log.message,'event');row.append(element('small',time(log.time)));$('logs').append(row);}if(!state.logs?.length)$('logs').append(element('p','还没有事件记录','intro'));
 }
@@ -50,10 +52,21 @@ async function refresh(){if(loading)return;loading=true;try{state=await send('st
 async function run(type,data={}){message('');try{const r=await send(type,data);if(r.audioStopped===false)message('通知已处理，但声音停止失败，请重新加载插件');await refresh();return true;}catch(e){message(e.message);return false;}}
 for(const button of document.querySelectorAll('[data-page]'))button.onclick=()=>{for(const b of document.querySelectorAll('[data-page]')){const selected=b===button;b.classList.toggle('selected',selected);b.setAttribute('aria-selected',String(selected));}for(const p of document.querySelectorAll('.page'))p.hidden=p.id!==button.dataset.page;message('');};
 for(const [id,type] of [['openMonitor','openMonitor'],['qrStart','qrStart'],['qrStop','qrStop'],['qrOpen','qrOpen'],['autoRetry','autoRetry'],['test','test'],['clearLogs','clearLogs']])$(id).onclick=async()=>{const b=$(id);b.disabled=true;await run(type,{tabId});if(['test','clearLogs','openMonitor'].includes(id))b.disabled=false;};
+for(const key of ['mobilePush','pushplusToken','serverchanSendKey','telegramBotToken','telegramChatId'])$(key).onchange=async()=>{
+  if(key==='mobilePush'){await run('saveSettings',{settings:{mobilePush:$(key).checked}});return;}
+  const candidate={pushplusToken:$('pushplusToken').value.trim(),serverchanSendKey:$('serverchanSendKey').value.trim(),telegramBotToken:$('telegramBotToken').value.trim(),telegramChatId:$('telegramChatId').value.trim()};
+  const origins=[];if(candidate.pushplusToken)origins.push('https://www.pushplus.plus/*');if(candidate.serverchanSendKey)origins.push('https://sctapi.ftqq.com/*');if(candidate.telegramBotToken&&candidate.telegramChatId)origins.push('https://api.telegram.org/*');
+  if(origins.length&&!await chrome.permissions.request({origins})){message('未授权推送域名，保存已取消');$(key).value=state.settings[key]||'';return;}
+  await run('saveSettings',{settings:{[key]:candidate[key]}});
+};
+$('testPush').onclick=async()=>{const b=$('testPush');b.disabled=true;message('');try{const r=await send('testPush');message(r.message||'测试请求已发送，请查看手机与最近事件。');}catch(e){message(e.message);}finally{b.disabled=false;}};
+$('catchUpLive').onclick=async()=>{const b=$('catchUpLive');b.disabled=true;message('');try{const r=await send('catchUpLive');$('catchUpResult').textContent=r.message||'已请求追帧。';}catch(e){message(e.message);$('catchUpResult').textContent=e.message;}finally{b.disabled=false;}};
 $('checkSession').onclick=async()=>{const b=$('checkSession');b.disabled=true;message('');try{sessionState=await send('sessionCheck');render();}catch(e){message(e.message);}finally{b.disabled=false;}};
 $('openLogin').onclick=async()=>{await run('openSchoolLogin');};
 for(const id of ['ackAll','stopSound'])$(id).onclick=()=>run('ack');
-for(const key of ['autoSign','coursesEnabled','lessonsEnabled','sound','autoOpen','interval'])$(key).onchange=async()=>{const value=key==='interval'?Number($(key).value):$(key).checked;await run('saveSettings',{settings:{[key]:value}});};
+for(const key of ['autoSign','coursesEnabled','lessonsEnabled','sound','autoOpen','interval','lessonLeadMinutes'])$(key).onchange=async()=>{
+  if(key==='lessonLeadMinutes'){const raw=$(key).value.trim(),value=Number(raw);if(raw===''||!Number.isInteger(value)||value<0||value>120){message('提前提醒分钟数需为 0 至 120 的整数');$(key).value=Number(state.settings.lessonLeadMinutes)||0;return;}await run('saveSettings',{settings:{lessonLeadMinutes:value}});return;}
+  const value=key==='interval'?Number($(key).value):$(key).checked;await run('saveSettings',{settings:{[key]:value}});};
 $('pauseLessons').onclick=async()=>{const date=$('lessonPauseDate').value;if(!date){message('请先选择暂停截止日期');return;}await run('saveSettings',{settings:{lessonPauseUntil:Date.parse(date+'T23:59:59+08:00')}});};
 $('resumeLessons').onclick=()=>run('saveSettings',{settings:{lessonPauseUntil:0}});
 $('courseForm').onsubmit=async event=>{event.preventDefault();const f=new FormData(event.target);if(await run('addCourse',{course:{name:f.get('name'),url:f.get('url')}})){event.target.reset();$('addCourseDetails').open=false;}};

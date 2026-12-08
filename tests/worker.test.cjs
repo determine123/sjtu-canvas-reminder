@@ -3,8 +3,8 @@ const event=()=>({addListener(){}});
 function worker({configured=true}={}){
  const data={local:{autoSignConfigured221:configured,settings:{sound:false,autoSign:false},courses:[],lessons:[]},session:{}};const notices=[],cleared=[],alarms=new Map();let captures=0;
  const area=key=>({async get(keys){if(typeof keys==='string')return {[keys]:data[key][keys]};if(Array.isArray(keys))return Object.fromEntries(keys.map(k=>[k,data[key][k]]));return {...keys,...data[key]};},async set(v){Object.assign(data[key],v)},async remove(keys){for(const k of [keys].flat())delete data[key][k];}});
- const chrome={runtime:{id:'test',getURL:p=>'chrome-extension://test/'+p,onMessage:event(),onInstalled:event(),onStartup:event()},storage:{local:area('local'),session:area('session')},action:{async setBadgeText(){},async setBadgeBackgroundColor(){}},offscreen:{async hasDocument(){return false}},alarms:{async getAll(){return [...alarms.entries()].map(([name,o])=>({name,...o}))},async clear(n){alarms.delete(n)},async create(n,o){alarms.set(n,o)},onAlarm:event()},notifications:{async create(id,o){notices.push({id,...o})},async clear(id){cleared.push(id)},onButtonClicked:event(),onClicked:event(),onClosed:event()},tabs:{onRemoved:event(),async get(id){return {id,active:true,windowId:1}},async query(){return [{id:7}]},async captureVisibleTab(){captures++;return 'image'},async sendMessage(){},async reload(){},async create(){}},windows:{async get(){return {focused:true}}}};
- const ctx=vm.createContext({chrome,URL,Date,console,AbortController,TextEncoder,crypto:require('node:crypto').webcrypto,Promise});ctx.importScripts=(...names)=>names.forEach(n=>vm.runInContext(fs.readFileSync(path.join(__dirname,'..',n),'utf8'),ctx));ctx.importScripts('background.js');return {ctx,data,chrome,notices,cleared,alarms,captures:()=>captures};
+ const chrome={runtime:{id:'test',getURL:p=>'chrome-extension://test/'+p,onMessage:event(),onInstalled:event(),onStartup:event()},storage:{local:area('local'),session:area('session')},action:{async setBadgeText(){},async setBadgeBackgroundColor(){}},offscreen:{async hasDocument(){return false}},alarms:{async getAll(){return [...alarms.entries()].map(([name,o])=>({name,...o}))},async clear(n){alarms.delete(n)},async create(n,o){alarms.set(n,o)},onAlarm:event()},notifications:{async create(id,o){notices.push({id,...o})},async clear(id){cleared.push(id)},onButtonClicked:event(),onClicked:event(),onClosed:event()},tabs:{onRemoved:event(),async get(id){return {id,active:true,windowId:1}},async query(){return [{id:7}]},async captureVisibleTab(){captures++;return 'image'},async sendMessage(){},async reload(){},async create(){}},windows:{async get(){return {focused:true}}},permissions:{async contains(){return true}}};
+ const ctx=vm.createContext({chrome,URL,Date,console,setTimeout,AbortController,AbortSignal,TextEncoder,crypto:require('node:crypto').webcrypto,Promise,fetch:async()=>{throw Error('no fetch');}});ctx.importScripts=(...names)=>names.forEach(n=>vm.runInContext(fs.readFileSync(path.join(__dirname,'..',n),'utf8'),ctx));ctx.importScripts('background.js');return {ctx,data,chrome,notices,cleared,alarms,captures:()=>captures};
 }
 const url='https://mlearning.sjtu.edu.cn/lms/mobile2/forscan/?courseCode=c&rollCallToken=t&signHistoryId=h';
 test('QR refresh updates session target, never persistent storage, and alerts only once',async()=>{
@@ -144,4 +144,25 @@ test('table alert includes conservative rollcall type and session stats stay loc
  w.data.session['qrEnabled:7']=true;await w.ctx.foundQR({url},sender);
  const state=await w.ctx.getState(7);assert.ok(state.stats.startedAt);assert.equal(state.stats.qrFinds,1);
  assert.equal(JSON.stringify(w.data.local).includes('rollCallToken'),false);
+});
+test('live refresh keeps the original tab, forwards catch-up and skips changed tabs',async()=>{
+ const w=worker();await vm.runInContext('queue',w.ctx);w.chrome.tabs.get=async id=>({id,url:'https://v.sjtu.edu.cn/live',status:'complete'});
+ let reloaded=0,sent;w.chrome.tabs.reload=async()=>{reloaded++;};w.chrome.tabs.sendMessage=async(id,m)=>{sent=m;return '正在以 1.25× 追近直播边缘。';};
+ const r=await w.ctx.dispatch({type:'refreshLive',tabId:7,expectedUrl:'https://v.sjtu.edu.cn/live',delay:1,attempts:2},{});
+ assert.equal(reloaded,1);assert.equal(sent.type,'catchUpLive');assert.match(r.message,/1\.25/);
+ const changed=await w.ctx.dispatch({type:'refreshLive',tabId:7,expectedUrl:'https://v.sjtu.edu.cn/old',delay:1},{});
+ assert.match(changed.message,/已变化/);assert.equal(reloaded,1);
+ w.chrome.tabs.get=async()=>({id:7,url:'https://evil.test/live',status:'complete'});
+ await assert.rejects(w.ctx.dispatch({type:'refreshLive',tabId:7,expectedUrl:'x',delay:1},{}),/无效/);
+});
+test('phone push is opt-in, limited to alert kinds and never logs service secrets',async()=>{
+ const w=worker();await vm.runInContext('queue',w.ctx);let calls=0;
+ w.ctx.fetch=async()=>{calls++;return {ok:true,json:async()=>({code:200})};};
+ w.data.local.settings={sound:false,mobilePush:true,pushplusToken:'pp-secret',serverchanSendKey:'sc-secret'};
+ await w.ctx.notify('test','测试标题','测试正文',{kind:'test'});assert.equal(calls,2);
+ await w.ctx.notify('login','登录','正文',{kind:'login'});assert.equal(calls,2);
+ const result=await w.ctx.dispatch({type:'testPush'},{});assert.match(result.message,/接口已接受/);assert.equal(calls,4);
+ assert.equal(JSON.stringify(w.data.local.logs).includes('secret'),false);
+ await w.ctx.dispatch({type:'saveSettings',settings:{mobilePush:false}},{});
+ await w.ctx.notify('test','测试标题','测试正文',{kind:'test'});assert.equal(calls,4);
 });

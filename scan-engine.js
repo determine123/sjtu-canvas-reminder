@@ -3,6 +3,7 @@
   zbarWasm.setModuleArgs({locateFile:()=>chrome.runtime.getURL('vendor/zbar.wasm')});
   function classify(value){
     const target=Core.qr(value);if(target)return {target,description:'有效上交签到二维码'};
+    const independent=Core.otherQr(value);if(independent)return {description:independent.description,independent:independent.url};
     try{const u=new URL(value);if(u.hostname==='mlearning.sjtu.edu.cn'){
       const missing=['courseCode','rollCallToken','signHistoryId'].filter(k=>!u.searchParams.get(k));
       return {description:missing.length?'上交二维码缺少签到参数：'+missing.join('、'):'上交二维码路径或参数格式不受支持'};

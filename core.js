@@ -1,10 +1,14 @@
 (function(root){
-  const defaults={version:2,autoSign:true,coursesEnabled:false,lessonsEnabled:false,lessonPauseUntil:0,autoOpen:false,sound:true,interval:60};
+  const defaults={version:2,autoSign:true,coursesEnabled:false,lessonsEnabled:false,lessonPauseUntil:0,lessonLeadMinutes:30,autoOpen:false,sound:true,interval:60,mobilePush:false,pushplusToken:'',serverchanSendKey:'',telegramBotToken:'',telegramChatId:''};
+  const leadMinutes=value=>{const n=Number(value);return Number.isFinite(n)?Math.min(120,Math.max(0,Math.round(n))):30;};
   function settings(input){
     const out={...defaults},raw=input&&typeof input==='object'?input:{};
     for(const key of ['autoSign','coursesEnabled','lessonsEnabled','autoOpen','sound'])if(typeof raw[key]==='boolean')out[key]=raw[key];
     const interval=Number(raw.interval);if(Number.isFinite(interval))out.interval=Math.min(600,Math.max(30,Math.round(interval)));
     const pause=Number(raw.lessonPauseUntil);if(Number.isFinite(pause)&&pause>=0)out.lessonPauseUntil=pause;
+    if(raw.lessonLeadMinutes!==undefined)out.lessonLeadMinutes=leadMinutes(raw.lessonLeadMinutes);
+    out.mobilePush=raw.mobilePush===true;
+    for(const key of ['pushplusToken','serverchanSendKey','telegramBotToken','telegramChatId'])out[key]=String(raw[key]??'').replace(/[\r\n\t]/g,'').trim().slice(0,300);
     return out;
   }
   function rollcallType(text){
@@ -19,6 +23,15 @@
       if(u.protocol!=='https:'||u.hostname!=='mlearning.sjtu.edu.cn'||u.port||u.username||u.password||u.hash||u.pathname!=='/lms/mobile2/forscan/')return null;
       for(const key of ['courseCode','rollCallToken','signHistoryId']){const a=u.searchParams.getAll(key);if(a.length!==1||!a[0].trim()||a[0].length>2048)return null;}
       return {url:u.href,key:JSON.stringify([u.searchParams.get('courseCode'),u.searchParams.get('signHistoryId')])};
+    }catch{return null;}
+  }
+  function otherQr(value){
+    try{
+      if(typeof value!=='string'||value.length>8192)return null;
+      const u=new URL(value);
+      if(u.protocol!=='https:'||u.port||u.username||u.password)return null;
+      if(u.hostname==='qiandao.sjtu.edu.cn'&&u.pathname==='/qd.php')return {url:u.href,description:'交大独立签到系统二维码 · 请手动打开确认'};
+      return null;
     }catch{return null;}
   }
   function fresh(target,now=Date.now()){return Boolean(target&&Number.isFinite(target.time)&&now>=target.time&&now-target.time<300000&&qr(target.url));}
@@ -56,15 +69,16 @@
     }).sort((a,b)=>a.date.localeCompare(b.date));
     return out;
   }
-  function nextLesson(row,now=Date.now(),sent={}){
+  function nextLesson(row,now=Date.now(),sent={},lead=30){
+    const leadMs=leadMinutes(lead)*60000;
     const r=lesson(row),groups=new Map(),occurrence=(date,time)=>JSON.stringify([r.id||r.name,'class',date,time]);
     const add=event=>{const events=groups.get(event.key)||[];events.push(event);groups.set(event.key,events);};
     for(const c of r.changes){if(c.kind!=='move')continue;const classAt=Date.parse(c.toDate+'T'+c.time+':00+08:00'),key=occurrence(c.toDate,c.time),legacyKey=JSON.stringify([r.id||r.name,'move',c.date,c.toDate,c.time]);
-      if(classAt>now)add({key,legacyKey,classAt,when:Math.max(now+1000,classAt-1800000),date:c.toDate,time:c.time,location:c.location,moved:true,originalDate:c.date});}
+      if(classAt>now)add({key,legacyKey,classAt,when:Math.max(now+1000,classAt-leadMs),date:c.toDate,time:c.time,location:c.location,moved:true,originalDate:c.date});}
     const start=Math.max(Date.parse(dateOf(now)+'T00:00:00+08:00'),Date.parse(r.from+'T00:00:00+08:00')),end=Date.parse(r.to+'T00:00:00+08:00'),changes=new Map(r.changes.map(c=>[c.date,c]));
     for(let t=start;t<=end;t+=86400000){const date=dateOf(t);if(changes.has(date)||!scheduledDate(r,date))continue;
       const classAt=Date.parse(date+'T'+r.time+':00+08:00');if(classAt<=now)continue;
-      add({key:occurrence(date,r.time),legacyKey:JSON.stringify([r.id||r.name,date,r.time]),classAt,when:Math.max(now+1000,classAt-1800000),date,time:r.time,location:r.location,moved:false});}
+      add({key:occurrence(date,r.time),legacyKey:JSON.stringify([r.id||r.name,date,r.time]),classAt,when:Math.max(now+1000,classAt-leadMs),date,time:r.time,location:r.location,moved:false});}
     const candidates=[...groups.values()].filter(events=>!sent[events[0].key]&&events.every(event=>!sent[event.legacyKey])).map(events=>events.find(event=>event.moved)||events[0]);
     candidates.sort((a,b)=>a.classAt-b.classAt);return candidates[0]||null;
   }
@@ -80,6 +94,6 @@
     return [...unique.values()].sort((a,b)=>{const x=Date.parse(a.created.replace(/-/g,'/')),y=Date.parse(b.created.replace(/-/g,'/'));return Number.isFinite(y)&&Number.isFinite(x)?y-x:Number.isFinite(y)?1:Number.isFinite(x)?-1:0;})[0]||null;
   }
   function shouldAlert(previous,record){return Boolean(record?.active&&(!previous||previous.key!==record.key||!previous.active));}
-  root.Core={defaults,settings,rollcallType,qr,fresh,course,dateOf,lesson,nextLesson,table,shouldAlert};
+  root.Core={defaults,settings,rollcallType,qr,otherQr,fresh,course,dateOf,lesson,nextLesson,table,shouldAlert};
   if(typeof module!=='undefined')module.exports=root.Core;
 })(globalThis);
