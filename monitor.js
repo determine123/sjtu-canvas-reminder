@@ -65,6 +65,23 @@ async function analyze(submit){
     for(const code of targets)if(running&&token===epoch)reportTarget(code,token);
   }catch(e){$('status').textContent='识别失败：'+e.message;diagnostics(['本帧处理失败，请检查画面或重新加载扩展。']);}finally{busy=false;}
 }
+async function oneTapSign(){
+  const b=$('scanAndSign');b.disabled=true;$('result').textContent='正在识别当前画面…';
+  try{
+    if(!work.width){$('result').textContent='请先选择课堂画面并开始扫描';return;}
+    const decoded=await ScanEngine.decode(work,roi||autoROI);
+    const targets=decoded.codes.filter(c=>c.target);
+    if(!targets.length){$('result').textContent=decoded.codes.length?'已解出二维码，但不是有效的上交签到链接':'当前画面没有识别到有效签到二维码，请把二维码放清晰后重试';return;}
+    const target=targets[0].target;
+    if(targets[0].region)autoROI=targets[0].region;
+    const response=await send('manualSign',{url:target.url});
+    $('result').textContent=response.result?.message||'已提交，请核对学校记录';
+    if(response.result?.canForce)$('manualForce').hidden=false;
+    $('manualResult').textContent=response.result?.message||'';
+    await refreshLiveOnce();
+  }catch(e){$('result').textContent='一键扫描签到失败：'+e.message;}
+  finally{b.disabled=false;}
+}
 async function tick(){
   const began=performance.now();if(!running)return;if(boostUntil&&Date.now()>=boostUntil){boostUntil=0;$('hintStatus').textContent='加速时段结束，已恢复常规扫描；等待下一次提示';}
   try{if(video.readyState<2||!video.videoWidth){$('status').textContent='正在等待共享画面，请检查共享来源是否仍在播放';return;}
@@ -80,7 +97,7 @@ $('start').onclick=async()=>{
     stream.getVideoTracks()[0].addEventListener('ended',()=>{if(running)stop();});if($('voiceHints').checked)startVoice();await tick();
   }catch(e){for(const track of stream?.getTracks()||[])track.stop();stream=null;$('status').textContent=e.name==='NotAllowedError'?'未开始共享：请重新选择课堂标签页、窗口或屏幕':'无法开始扫描：'+e.message;}
 };
-$('stop').onclick=stop;$('open').onclick=()=>send('qrOpen').catch(e=>{$('result').textContent=e.message;});$('retry').onclick=()=>send('autoRetry').then(()=>send('state')).then(r=>{$('result').textContent=r.autoSign?.message||'请查看提醒结果';}).catch(e=>{$('result').textContent=e.message;});$('ack').onclick=()=>send('ack',{id:'qr:'+tabId}).catch(e=>{$('result').textContent=e.message;});
+$('stop').onclick=stop;$('scanAndSign').onclick=oneTapSign;$('open').onclick=()=>send('qrOpen').catch(e=>{$('result').textContent=e.message;});$('retry').onclick=()=>send('autoRetry').then(()=>send('state')).then(r=>{$('result').textContent=r.autoSign?.message||'请查看提醒结果';}).catch(e=>{$('result').textContent=e.message;});$('ack').onclick=()=>send('ack',{id:'qr:'+tabId}).catch(e=>{$('result').textContent=e.message;});
 $('manualUrl').oninput=()=>{$('manualSign').disabled=!($('manualUrl').value.trim()||!$('open').disabled);};
 for(const [id,force] of [['manualSign',false],['manualForce',true]])$(id).onclick=async()=>{const b=$(id);b.disabled=true;try{const r=await send('manualSign',{url:$('manualUrl').value.trim(),force});$('manualResult').textContent=r.result?.message||'已完成处理';$('manualForce').hidden=!r.result?.canForce;}catch(e){$('manualResult').textContent=e.message;}finally{b.disabled=false;}};
 $('autoSign').onchange=()=>send('saveSettings',{settings:{autoSign:$('autoSign').checked}}).catch(e=>{$('result').textContent=e.message;});

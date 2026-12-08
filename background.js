@@ -176,6 +176,31 @@ async function manualSign(target,{tabId,force=false}={}){
     return {...result,newAttempt:true};
   }finally{if(manualControllers.get(tabId)===controller)manualControllers.delete(tabId);}
 }
+// One-click scan & sign: capture one frame of the active classroom tab, decode
+// it locally, then submit through the same explicit/manual path. It never
+// requires the continuous scanner or the auto-sign switch to be on.
+async function scanAndSign(tabId,{force=false}={}){
+  const tab=await chrome.tabs.get(tabId);
+  if(!/^https?:\/\//.test(tab.url||''))throw Error('请先打开课堂网页，再使用一键扫描签到');
+  const win=await chrome.windows.get(tab.windowId);
+  if(!tab.active||!win.focused)throw Error('请把课堂标签页切到前台，再使用一键扫描签到');
+  const image=await chrome.tabs.captureVisibleTab(tab.windowId,{format:'png'});
+  const active=await chrome.tabs.query({active:true,windowId:tab.windowId});
+  if(active[0]?.id!==tabId)throw Error('扫描时标签页发生切换，请重试');
+  await chrome.scripting.executeScript({target:{tabId},files:['vendor/jsQR.js','core.js','scan-once.js']});
+  const decoded=await chrome.tabs.sendMessage(tabId,{type:'scanOnceDecode',image});
+  if(!decoded?.ok)throw Error(decoded?.error||'画面识别失败');
+  await bump('qrFinds');
+  if(decoded.other&&!decoded.url)throw Error(decoded.other+'；请在页面上自行确认');
+  if(!decoded.url)throw Error('当前画面没有识别到有效的上交签到二维码，请把二维码放清晰后重试');
+  const target=Core.qr(decoded.url);
+  await session.set({['qr:'+tabId]:{url:target.url,time:Date.now()}});
+  const result=await manualSign(target,{tabId,force});
+  await session.set({['scanResult:'+tabId]:result});
+  if(!result.newAttempt)await session.set({['manualResult:'+tabId]:result});
+  if(result.newAttempt)await notify('qr:'+tabId,result.status==='success'?'一键扫描签到成功 · 服务端确认':'一键扫描签到需要处理',result.message,{kind:'qr',tabId});
+  return {result};
+}
 async function foundQR(m,sender){
   const id=sender.tab?.id,target=Core.qr(m.url);if(!target||id===undefined||sender.frameId!==0||!(await session.get('qrEnabled:'+id))['qrEnabled:'+id])throw Error('扫描未启用或二维码无效');
   await bump('qrFinds');
@@ -194,7 +219,7 @@ async function foundQR(m,sender){
 async function getState(tabId){
   const data=await config(),extra=await local.get(['courseStates','logs','due']),{pending={},stats={}}=await session.get(['pending','stats']);let qr={running:false,status:'尚未开启'};
   if(Number.isInteger(tabId))try{qr=await chrome.tabs.sendMessage(tabId,{type:'qrState'})||qr;}catch{}
-  const target=(await session.get('qr:'+tabId))['qr:'+tabId];return {...data,...extra,pending,stats,qr:{...qr,canOpen:Core.fresh(target)},autoSign:(await session.get('signResult:'+tabId))['signResult:'+tabId],manualSign:(await session.get('manualResult:'+tabId))['manualResult:'+tabId]};
+  const target=(await session.get('qr:'+tabId))['qr:'+tabId];return {...data,...extra,pending,stats,qr:{...qr,canOpen:Core.fresh(target)},autoSign:(await session.get('signResult:'+tabId))['signResult:'+tabId],manualSign:(await session.get('manualResult:'+tabId))['manualResult:'+tabId],scanResult:(await session.get('scanResult:'+tabId))['scanResult:'+tabId]};
 }
 async function dispatch(m,sender){
   switch(m.type){
@@ -256,6 +281,7 @@ async function dispatch(m,sender){
       if(result.newAttempt)await notify('qr:'+m.tabId,result.status==='success'?'手动签到成功 · 服务端确认':'手动签到需要处理',result.message,{kind:'qr',tabId:m.tabId});
       return {result};
     }
+    case 'scanAndSign':return await scanAndSign(m.tabId,{force:m.force===true});
     case 'qrFound':return await foundQR(m,sender);
     case 'qrOpen':{const target=(await session.get('qr:'+m.tabId))['qr:'+m.tabId];if(!Core.fresh(target))throw Error('没有近期二维码，请回到课堂重新扫描');await chrome.tabs.create({url:Core.qr(target.url).url});await ack('qr:'+m.tabId);break;}
     case 'tableReport':await tableReport(m,sender);break;
@@ -296,7 +322,7 @@ chrome.alarms.onAlarm.addListener(a=>enqueue(()=>a.name==='poll'?poll():a.name==
 chrome.notifications.onButtonClicked.addListener((id,index)=>enqueue(async()=>{if(index===0)try{await openTarget(id);}catch(e){await log('error',e.message);}else await ack(id);}));
 chrome.notifications.onClicked.addListener(id=>enqueue(async()=>{try{await openTarget(id);}catch(e){await log('error',e.message);}}));
 chrome.notifications.onClosed.addListener((id,byUser)=>{if(byUser)enqueue(()=>ack(id));});
-chrome.tabs.onRemoved.addListener(id=>{signControllers.get(id)?.abort();manualControllers.get(id)?.abort();enqueue(async()=>{await unbindCaptions(id);await session.remove(['qrEnabled:'+id,'qr:'+id,'signResult:'+id,'manualResult:'+id]);await ack('qr:'+id);});});
+chrome.tabs.onRemoved.addListener(id=>{signControllers.get(id)?.abort();manualControllers.get(id)?.abort();enqueue(async()=>{await unbindCaptions(id);await session.remove(['qrEnabled:'+id,'qr:'+id,'signResult:'+id,'manualResult:'+id,'scanResult:'+id]);await ack('qr:'+id);});});
 chrome.runtime.onInstalled.addListener(()=>enqueue(plan));
 chrome.runtime.onStartup.addListener(()=>enqueue(async()=>{await badge();await plan();await poll();}));
 async function configureAutomaticSigning(){

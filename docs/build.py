@@ -41,7 +41,7 @@ TEMPLATE = r"""<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="SJTU Canvas 签到提醒 v2.9.0 全面中文教程：安装、扫码、直播追帧、语音字幕、自动签到、Canvas 表格监控、课前提醒、手机推送与开发维护。">
+<meta name="description" content="SJTU Canvas 签到提醒 v2.10.0 全面中文教程：安装、扫码、直播追帧、语音字幕、自动签到、Canvas 表格监控、课前提醒、手机推送与开发维护。">
 <title>SJTU Canvas 签到提醒 · 全面使用教程</title>
 <style>
   :root {
@@ -287,7 +287,7 @@ TEMPLATE = r"""<!DOCTYPE html>
   <div class="top-links">
     <a class="chip" href="../index.html">官网首页 ↗</a>
     <a class="chip" href="https://github.com/determine123/sjtu-canvas-reminder" target="_blank" rel="noopener">源码仓库 ↗</a>
-    <a class="chip" href="https://github.com/determine123/sjtu-canvas-reminder/blob/main/README.md" target="_blank" rel="noopener"><span class="chip-dot"></span>v2.9.0 · README ↗</a>
+    <a class="chip" href="https://github.com/determine123/sjtu-canvas-reminder/blob/main/README.md" target="_blank" rel="noopener"><span class="chip-dot"></span>v2.10.0 · README ↗</a>
     <button class="icon-btn" id="themeBtn" aria-label="切换明暗主题" title="切换明暗主题">
       <svg id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8Z"/></svg>
     </button>
@@ -309,7 +309,7 @@ TEMPLATE = r"""<!DOCTYPE html>
 
   <main class="main">
     <section class="hero" id="top">
-      <span class="eyebrow">SJTU CANVAS REMINDER 2.9.0 · 中文完整指南</span>
+      <span class="eyebrow">SJTU CANVAS REMINDER 2.10.0 · 中文完整指南</span>
       <h1>SJTU Canvas 签到提醒 · 全面使用教程</h1>
       <p>一份从第一次扫码到工程维护的实战手册：掌握屏幕扫描、直播追帧、语音字幕触发、自动签到判定、Canvas 表格监控、课前提醒与手机推送，并理解隐私边界和问题排查方法。</p>
       <div class="hero-actions">
@@ -322,7 +322,7 @@ TEMPLATE = r"""<!DOCTYPE html>
     <article class="article" id="article">__CONTENT__
 
       <div class="footer">
-        <span>根据 determine123/sjtu-canvas-reminder v2.9.0 源码与 README 整理 · 2026-12-08</span>
+        <span>根据 determine123/sjtu-canvas-reminder v2.10.0 源码与 README 整理 · 2026-12-08</span>
         <a href="#top">回到顶部 ↑</a>
       </div>
     </article>

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="SJTU Canvas 签到提醒 v2.9.0 全面中文教程：安装、扫码、直播追帧、语音字幕、自动签到、Canvas 表格监控、课前提醒、手机推送与开发维护。">
+<meta name="description" content="SJTU Canvas 签到提醒 v2.10.0 全面中文教程：安装、扫码、直播追帧、语音字幕、自动签到、Canvas 表格监控、课前提醒、手机推送与开发维护。">
 <title>SJTU Canvas 签到提醒 · 全面使用教程</title>
 <style>
   :root {
@@ -249,7 +249,7 @@
   <div class="top-links">
     <a class="chip" href="../index.html">官网首页 ↗</a>
     <a class="chip" href="https://github.com/determine123/sjtu-canvas-reminder" target="_blank" rel="noopener">源码仓库 ↗</a>
-    <a class="chip" href="https://github.com/determine123/sjtu-canvas-reminder/blob/main/README.md" target="_blank" rel="noopener"><span class="chip-dot"></span>v2.9.0 · README ↗</a>
+    <a class="chip" href="https://github.com/determine123/sjtu-canvas-reminder/blob/main/README.md" target="_blank" rel="noopener"><span class="chip-dot"></span>v2.10.0 · README ↗</a>
     <button class="icon-btn" id="themeBtn" aria-label="切换明暗主题" title="切换明暗主题">
       <svg id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8Z"/></svg>
     </button>
@@ -290,6 +290,7 @@
 <a class="nav-link level-3" href="#8-1-什么样的二维码才会被接受" data-target="8-1-什么样的二维码才会被接受">8.1 什么样的二维码才会被接受</a>
 <a class="nav-link level-3" href="#8-2-提交流程与结果判定" data-target="8-2-提交流程与结果判定">8.2 提交流程与结果判定</a>
 <a class="nav-link level-3" href="#8-3-一键手动签到" data-target="8-3-一键手动签到">8.3 一键手动签到</a>
+<a class="nav-link level-3" href="#8-4-一键扫描签到" data-target="8-4-一键扫描签到">8.4 一键扫描签到</a>
 <a class="nav-link level-2" href="#9-canvas-签到表格监控" data-target="9-canvas-签到表格监控">9. Canvas 签到表格监控</a>
 <a class="nav-link level-3" href="#9-1-添加课程" data-target="9-1-添加课程">9.1 添加课程</a>
 <a class="nav-link level-3" href="#9-2-监控行为" data-target="9-2-监控行为">9.2 监控行为</a>
@@ -316,7 +317,7 @@
 
   <main class="main">
     <section class="hero" id="top">
-      <span class="eyebrow">SJTU CANVAS REMINDER 2.9.0 · 中文完整指南</span>
+      <span class="eyebrow">SJTU CANVAS REMINDER 2.10.0 · 中文完整指南</span>
       <h1>SJTU Canvas 签到提醒 · 全面使用教程</h1>
       <p>一份从第一次扫码到工程维护的实战手册：掌握屏幕扫描、直播追帧、语音字幕触发、自动签到判定、Canvas 表格监控、课前提醒与手机推送，并理解隐私边界和问题排查方法。</p>
       <div class="hero-actions">
@@ -329,7 +330,7 @@
     <article class="article" id="article">
 <p>面向 Microsoft Edge 的 Manifest V3 扩展教程。覆盖从安装、第一次扫码，到直播追帧、Canvas 表格监控、课前提醒、手机推送和开发者维护的完整路径。</p>
 <blockquote>
-<p>当前版本：<strong>2.9.0</strong>。项目由个人维护，与上海交通大学官方无隶属关系。所有学校接口和课堂行为都可能变化，请以实际课堂页面和学校签到记录为准。</p>
+<p>当前版本：<strong>2.10.0</strong>。项目由个人维护，与上海交通大学官方无隶属关系。所有学校接口和课堂行为都可能变化，请以实际课堂页面和学校签到记录为准。</p>
 </blockquote>
 <h2 id="1-教程总览-它解决什么问题">1. 教程总览：它解决什么问题</h2>
 <p>这门插件把课堂上“看到签到码 → 打开链接 → 提交 → 确认结果”的过程拆成几个可独立开关的能力。你可以只用其中一部分。</p>
@@ -428,7 +429,7 @@
 <tbody>
 <tr>
 <td><strong>监控</strong></td>
-<td>打开扫描器、旧版标签页扫描、直播追帧、登录状态检查、待处理提醒、本次会话统计</td>
+<td>一键扫描签到、打开扫描器、旧版标签页扫描、直播追帧、登录状态检查、待处理提醒、本次会话统计</td>
 </tr>
 <tr>
 <td><strong>课程</strong></td>
@@ -442,6 +443,7 @@
 </table>
 <h3 id="4-2-监控页关键区域">4.2 监控页关键区域</h3>
 <ul>
+<li><strong>一键扫描签到</strong>：在监控页顶部，对当前标签页抓一帧并提交，无需先开扫描器或自动签到开关，详见 8.4。</li>
 <li><strong>屏幕扫描器入口</strong>：主推荐路径；旁边保留“旧版标签页扫描”，后者要求课堂标签页保持前台。</li>
 <li><strong>直播追帧</strong>：在当前交大直播标签页点击“当前直播追帧”，结果写在按钮下方。</li>
 <li><strong>运行状态</strong>：显示本次会话运行时长、表格检查次数、二维码发现次数、签到提交次数；提供登录状态检查和学校登录入口。</li>
@@ -481,6 +483,10 @@
 <tr>
 <td>打开学校签到页 / 登录后重新尝试</td>
 <td>手动打开最近有效链接 / 登录失败后重试一次</td>
+</tr>
+<tr>
+<td>一键扫描签到（当前帧）</td>
+<td>对当前预览画面识别并立即提交一次，无需开启自动签到开关</td>
 </tr>
 <tr>
 <td>一键手动签到</td>
@@ -625,6 +631,26 @@
 <p><code>qiandao.sjtu.edu.cn/qd.php</code> 的独立签到系统二维码不会进入手动提交，只会给出手动打开入口；页面文字属于数字签到或雷达签到时也只做分类提示，不生成签到码或定位坐标。</p>
 <blockquote>
 <p>模拟测试不能证明真实课堂接口仍可用。学校接口变化或登录方式改变后，可能需要适配；请遵守适用的课堂要求。</p>
+</blockquote>
+<h3 id="8-4-一键扫描签到">8.4 一键扫描签到</h3>
+<p>“一键扫描签到”把“抓画面 → 识别 → 提交”合成一步：点一次按钮，扩展就抓取一帧课堂画面，在本地解出有效签到码后立即提交，不要求先打开扫描器，也不要求开启自动签到开关。入口有两处：</p>
+<ul>
+<li>插件弹窗“监控”页顶部的绿色按钮：对<strong>当前标签页</strong>抓取一帧画面。请先让课堂标签页处于前台，并把二维码放清晰。</li>
+<li>屏幕扫描器“识别与签到”区域的“一键扫描签到（当前帧）”按钮：对<strong>当前预览画面</strong>识别并提交。需要先按常规方式选择课堂画面并开始扫描。</li>
+</ul>
+<p>操作步骤：</p>
+<ol>
+<li>在 Edge 完成学校登录；弹窗方式需把课堂标签页切到前台，扫描器方式需先开始共享课堂画面。</li>
+<li>点击“一键扫描签到”，等待识别与提交完成，结果会显示在按钮下方。</li>
+<li>服务端确认成功即显示“服务端确认”；若识别到交大独立签到系统二维码，只会提示手动打开，不会自动提交；画面里没有有效签到码时会给出对应提示，请把二维码放清晰后重试。</li>
+</ol>
+<p>它与“一键手动签到”走<strong>同一条提交路径、同一份去重台账</strong>，且与自动签到开关完全独立：</p>
+<ul>
+<li>服务端已确认成功的签到不会重复提交；处理中的请求会被拦下；只有点击“确认仍未签到，继续提交”才会再发一次请求。</li>
+<li>画面只在本机识别，不保存、不上传；提交只发往固定学校接口，不填写密码。台账只保留哈希、结果与时间，最多 200 条、7 天。</li>
+</ul>
+<blockquote>
+<p>弹窗方式依赖浏览器对当前标签页的可见画面截图权限：全屏保护视频、最小化窗口或受保护内容可能拿到黑屏，这种情况请改用屏幕扫描器方式。</p>
 </blockquote>
 <h2 id="9-canvas-签到表格监控">9. Canvas 签到表格监控</h2>
 <h3 id="9-1-添加课程">9.1 添加课程</h3>
@@ -1048,10 +1074,10 @@ node tests/hints-browser.cjs
 <li><strong>想改造或排错</strong>：读第 13、14、15 章，按边界约束扩展示。</li>
 </ol>
 <hr />
-<p>本教程根据 <code>determine123/sjtu-canvas-reminder</code> v2.9.0 源码与 README 整理。源码地址：<a href="https://github.com/determine123/sjtu-canvas-reminder">https://github.com/determine123/sjtu-canvas-reminder</a>。项目采用 MIT License；第三方库许可见 <code>THIRD_PARTY_NOTICES.md</code>。</p>
+<p>本教程根据 <code>determine123/sjtu-canvas-reminder</code> v2.10.0 源码与 README 整理。源码地址：<a href="https://github.com/determine123/sjtu-canvas-reminder">https://github.com/determine123/sjtu-canvas-reminder</a>。项目采用 MIT License；第三方库许可见 <code>THIRD_PARTY_NOTICES.md</code>。</p>
 
       <div class="footer">
-        <span>根据 determine123/sjtu-canvas-reminder v2.9.0 源码与 README 整理 · 2026-12-08</span>
+        <span>根据 determine123/sjtu-canvas-reminder v2.10.0 源码与 README 整理 · 2026-12-08</span>
         <a href="#top">回到顶部 ↑</a>
       </div>
     </article>

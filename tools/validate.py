@@ -14,7 +14,7 @@ def validate():
         names += entry['js']
     for page in ('popup.html', 'monitor.html', 'offscreen.html'):
         names += re.findall(r'(?:src|href)="([^"#:]+)"', (ROOT / page).read_text(encoding='utf-8'))
-    names += ['docs/index.html', 'docs/guide/index.html', 'docs/使用教程.md', 'hint-policy.js', 'hint-background.js', 'voice-hints.js', 'captions-content.js', 'push.js', 'vendor/zbar.wasm', 'vendor/zbar.LICENSE', 'vendor/jsQR.LICENSE',
+    names += ['docs/index.html', 'docs/guide/index.html', 'docs/使用教程.md', 'hint-policy.js', 'hint-background.js', 'voice-hints.js', 'captions-content.js', 'push.js', 'scan-once.js', 'vendor/zbar.wasm', 'vendor/zbar.LICENSE', 'vendor/jsQR.LICENSE',
               'vendor/zbar-wasm-source.tar.gz', 'vendor/zbar-0.23.90.tar.gz']
     for name in names:
         target = (ROOT / name).resolve()

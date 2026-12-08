@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="SJTU Canvas 签到提醒：面向 Edge 的课堂签到扩展。可视化 ZBar 扫码、一键手动签到、可选自动签到、Canvas 表格监控、课前提醒与直播追帧。">
+<meta name="description" content="SJTU Canvas 签到提醒：面向 Edge 的课堂签到扩展。一键扫描签到、可视化 ZBar 扫码、一键手动签到、可选自动签到、Canvas 表格监控、课前提醒与直播追帧。">
 <title>SJTU Canvas 签到提醒 · 看见签到码，再决定要不要提交</title>
 <style>
   :root {
@@ -214,7 +214,7 @@
   <section class="hero">
     <div class="wrap hero-grid">
       <div>
-        <span class="eyebrow">V2.9.0 · EDGE MANIFEST V3</span>
+        <span class="eyebrow">V2.10.0 · EDGE MANIFEST V3</span>
         <h1>看见签到码，<br><em>再决定要不要提交。</em></h1>
         <p class="lede">一个面向上海交通大学的浏览器扩展：本地识别课堂二维码、追踪有效签到链接、监控 Canvas 签到表格，并在上课前准时提醒你。你可以只开启需要的能力。</p>
         <div class="actions">
@@ -256,8 +256,8 @@
         </article>
         <article class="card">
           <div class="card-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg></div>
-          <h3>手动 / 自动签到</h3>
-          <p>既可用“一键手动签到”粘贴链接或复用最近二维码提交一次，也可开启自动签到。两者共用去重台账，已确认成功的不会重复提交；超时或未知结果不重发，最终以学校记录为准。</p>
+          <h3>一键 / 手动 / 自动签到</h3>
+          <p>“一键扫描签到”点一次就抓取当前画面、本地识别并立即提交，无需开扫描器或自动开关；也可用“一键手动签到”粘贴链接或复用最近二维码，或开启自动签到。三者共用去重台账，已确认成功的不会重复提交；超时或未知结果不重发，最终以学校记录为准。</p>
         </article>
         <article class="card">
           <div class="card-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 12a8 8 0 0 1 16 0"/><path d="m16 8 4 4-4 4"/><path d="M4 18h16"/></svg></div>
@@ -291,7 +291,7 @@
       <div class="steps">
         <div class="step"><h3>打开课堂</h3><p>在 Edge 中登录学校，打开直播页；需要追帧可先点“当前直播追帧”。</p></div>
         <div class="step"><h3>共享画面</h3><p>打开屏幕扫描器，选择课堂标签页或播放器窗口，保持扫描窗口可见。</p></div>
-        <div class="step"><h3>识别与提交</h3><p>看清二维码后由扩展识别；可用“一键手动签到”自己确认提交，或开启自动签到，只向学校接口发送有效链接。</p></div>
+        <div class="step"><h3>识别与提交</h3><p>看清二维码后由扩展识别；点“一键扫描签到”立即抓帧提交，或用“一键手动签到”自己确认，或开启自动签到，只向学校接口发送有效链接。</p></div>
         <div class="step"><h3>人工核对</h3><p>打开 Canvas 或学校签到记录确认最终状态；有疑问时不要重复提交。</p></div>
       </div>
       <div class="code-wrap">
@@ -396,7 +396,7 @@
 
 <footer>
   <div class="footer-inner">
-    <span>根据 <a href="https://github.com/determine123/sjtu-canvas-reminder" target="_blank" rel="noopener">determine123/sjtu-canvas-reminder</a> v2.9.0 制作 · MIT License</span>
+    <span>根据 <a href="https://github.com/determine123/sjtu-canvas-reminder" target="_blank" rel="noopener">determine123/sjtu-canvas-reminder</a> v2.10.0 制作 · MIT License</span>
     <span>个人维护，与上海交通大学官方无隶属关系。</span>
   </div>
 </footer>

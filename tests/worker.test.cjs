@@ -3,7 +3,7 @@ const event=()=>({addListener(){}});
 function worker({configured=true}={}){
  const data={local:{autoSignConfigured221:configured,settings:{sound:false,autoSign:false},courses:[],lessons:[]},session:{}};const notices=[],cleared=[],alarms=new Map();let captures=0;
  const area=key=>({async get(keys){if(typeof keys==='string')return {[keys]:data[key][keys]};if(Array.isArray(keys))return Object.fromEntries(keys.map(k=>[k,data[key][k]]));return {...keys,...data[key]};},async set(v){Object.assign(data[key],v)},async remove(keys){for(const k of [keys].flat())delete data[key][k];}});
- const chrome={runtime:{id:'test',getURL:p=>'chrome-extension://test/'+p,onMessage:event(),onInstalled:event(),onStartup:event()},storage:{local:area('local'),session:area('session')},action:{async setBadgeText(){},async setBadgeBackgroundColor(){}},offscreen:{async hasDocument(){return false}},alarms:{async getAll(){return [...alarms.entries()].map(([name,o])=>({name,...o}))},async clear(n){alarms.delete(n)},async create(n,o){alarms.set(n,o)},onAlarm:event()},notifications:{async create(id,o){notices.push({id,...o})},async clear(id){cleared.push(id)},onButtonClicked:event(),onClicked:event(),onClosed:event()},tabs:{onRemoved:event(),async get(id){return {id,active:true,windowId:1}},async query(){return [{id:7}]},async captureVisibleTab(){captures++;return 'image'},async sendMessage(){},async reload(){},async create(){}},windows:{async get(){return {focused:true}}},permissions:{async contains(){return true}}};
+ const chrome={runtime:{id:'test',getURL:p=>'chrome-extension://test/'+p,onMessage:event(),onInstalled:event(),onStartup:event()},storage:{local:area('local'),session:area('session')},action:{async setBadgeText(){},async setBadgeBackgroundColor(){}},offscreen:{async hasDocument(){return false}},alarms:{async getAll(){return [...alarms.entries()].map(([name,o])=>({name,...o}))},async clear(n){alarms.delete(n)},async create(n,o){alarms.set(n,o)},onAlarm:event()},notifications:{async create(id,o){notices.push({id,...o})},async clear(id){cleared.push(id)},onButtonClicked:event(),onClicked:event(),onClosed:event()},tabs:{onRemoved:event(),async get(id){return {id,url:'https://oc.sjtu.edu.cn/live',active:true,windowId:1}},async query(){return [{id:7}]},async captureVisibleTab(){captures++;return 'data:image/png;base64,aW1hZ2U='},async sendMessage(){},async reload(){},async create(){}},windows:{async get(){return {focused:true}}},scripting:{async executeScript(){}},permissions:{async contains(){return true}}};
  const ctx=vm.createContext({chrome,URL,Date,console,setTimeout,AbortController,AbortSignal,TextEncoder,crypto:require('node:crypto').webcrypto,Promise,fetch:async()=>{throw Error('no fetch');}});ctx.importScripts=(...names)=>names.forEach(n=>vm.runInContext(fs.readFileSync(path.join(__dirname,'..',n),'utf8'),ctx));ctx.importScripts('background.js');return {ctx,data,chrome,notices,cleared,alarms,captures:()=>captures};
 }
 const url='https://mlearning.sjtu.edu.cn/lms/mobile2/forscan/?courseCode=c&rollCallToken=t&signHistoryId=h';
@@ -214,4 +214,34 @@ test('manual sign is independent of auto-sign toggle and reports needs-login wit
  assert.equal(calls,2);assert.equal(second.result.status,'needs-login');
  await w.ctx.dispatch({type:'saveSettings',settings:{autoSign:false}},{});
  assert.equal(w.data.local.settings.autoSign,false);
+});
+test('one-click scan decodes a captured frame and submits independently of auto-sign',async()=>{
+ const w=worker();await vm.runInContext('queue',w.ctx);w.data.local.settings.autoSign=false;
+ let captured=0;w.chrome.tabs.captureVisibleTab=async()=>{captured++;return 'data:image/png;base64,aW1hZ2U=';};
+ w.chrome.tabs.sendMessage=async(id,m)=>{if(m.type==='scanOnceDecode')return {ok:true,url,decoded:1};};
+ let calls=0;w.ctx.AutoSign.submit=async()=>{calls++;return {status:'success',message:'服务端确认',attempted:true};};
+ const first=await w.ctx.dispatch({type:'scanAndSign',tabId:7},{});
+ assert.equal(calls,1);assert.equal(first.result.status,'success');assert.equal(captured,1);
+ assert.equal(w.data.session['scanResult:7'].status,'success');assert.equal(w.data.session['qr:7'].url,url);
+ assert.ok(w.notices.some(n=>/一键扫描签到成功/.test(n.title)));
+ // A second click on the same attendance is deduplicated through the shared ledger.
+ const again=await w.ctx.dispatch({type:'scanAndSign',tabId:7},{});
+ assert.equal(calls,1);assert.equal(again.result.status,'duplicate');assert.equal(again.result.canForce,true);
+ const forced=await w.ctx.dispatch({type:'scanAndSign',tabId:7,force:true},{});
+ assert.equal(calls,2);assert.equal(forced.result.status,'success');
+ assert.equal(JSON.stringify(w.data.local).includes('rollCallToken'),false);
+});
+test('one-click scan rejects non-classroom tabs, blank frames and independent-system codes',async()=>{
+ const w=worker();await vm.runInContext('queue',w.ctx);
+ w.chrome.tabs.get=async id=>({id,url:'chrome://newtab/',active:true,windowId:1});
+ await assert.rejects(w.ctx.dispatch({type:'scanAndSign',tabId:7},{}),/课堂网页/);
+ w.chrome.tabs.get=async id=>({id,url:'https://oc.sjtu.edu.cn/live',active:false,windowId:1});
+ await assert.rejects(w.ctx.dispatch({type:'scanAndSign',tabId:7},{}),/前台/);
+ w.chrome.tabs.get=async id=>({id,url:'https://oc.sjtu.edu.cn/live',active:true,windowId:1});
+ w.chrome.tabs.sendMessage=async(id,m)=>({ok:true,url:null,decoded:0});
+ await assert.rejects(w.ctx.dispatch({type:'scanAndSign',tabId:7},{}),/没有识别到/);
+ w.chrome.tabs.sendMessage=async(id,m)=>({ok:true,url:null,other:'交大独立签到系统二维码 · 请手动打开确认'});
+ await assert.rejects(w.ctx.dispatch({type:'scanAndSign',tabId:7},{}),/独立签到系统/);
+ w.chrome.tabs.sendMessage=async(id,m)=>({ok:false,error:'画面识别失败'});
+ await assert.rejects(w.ctx.dispatch({type:'scanAndSign',tabId:7},{}),/画面识别失败/);
 });
