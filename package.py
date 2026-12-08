@@ -21,7 +21,7 @@ for name in ('popup.html', 'offscreen.html', 'monitor.html'):
 files = [p for p in root.iterdir() if p.is_file() and
          (p.suffix in ('.js', '.html', '.css', '.wav') or p.name in ('manifest.json','README.md','LICENSE','THIRD_PARTY_NOTICES.md'))]
 files += list((root / 'icons').glob('*.png')) + [p for p in (root / 'vendor').iterdir() if p.is_file()]
-files += [p for p in (root / 'docs').iterdir() if p.is_file() and p.suffix in ('.html', '.md')]
+files += [p for p in (root / 'docs').rglob('*') if p.is_file() and p.suffix in ('.html', '.md')]
 (root / 'dist').mkdir(exist_ok=True)
 target = root / 'dist' / f'sjtu-canvas-reminder-{manifest["version"]}.zip'
 with zipfile.ZipFile(target, 'w', zipfile.ZIP_DEFLATED) as archive:

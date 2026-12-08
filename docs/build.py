@@ -8,7 +8,7 @@ import markdown
 
 BASE = Path(__file__).resolve().parent
 SOURCE = BASE / "使用教程.md"
-OUTPUT = BASE / "index.html"
+OUTPUT = BASE / "guide" / "index.html"
 
 md = markdown.Markdown(
     extensions=["extra", "fenced_code", "tables", "toc", "sane_lists", "attr_list"],
@@ -285,6 +285,7 @@ TEMPLATE = r"""<!DOCTYPE html>
   </div>
   <div class="top-spacer"></div>
   <div class="top-links">
+    <a class="chip" href="../index.html">官网首页 ↗</a>
     <a class="chip" href="https://github.com/determine123/sjtu-canvas-reminder" target="_blank" rel="noopener">源码仓库 ↗</a>
     <a class="chip" href="https://github.com/determine123/sjtu-canvas-reminder/blob/main/README.md" target="_blank" rel="noopener"><span class="chip-dot"></span>v2.8.0 · README ↗</a>
     <button class="icon-btn" id="themeBtn" aria-label="切换明暗主题" title="切换明暗主题">
@@ -470,6 +471,7 @@ TEMPLATE = r"""<!DOCTYPE html>
 </html>
 """
 
+OUTPUT.parent.mkdir(parents=True, exist_ok=True)
 OUTPUT.write_text(
     TEMPLATE.replace("__NAV__", nav_html)
     .replace("__CONTENT__", body)

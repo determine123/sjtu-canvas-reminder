@@ -1,0 +1,1173 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="SJTU Canvas 签到提醒 v2.8.0 全面中文教程：安装、扫码、直播追帧、语音字幕、自动签到、Canvas 表格监控、课前提醒、手机推送与开发维护。">
+<title>SJTU Canvas 签到提醒 · 全面使用教程</title>
+<style>
+  :root {
+    --bg: #f6f7fb;
+    --bg-soft: #eef0f7;
+    --surface: #ffffff;
+    --surface-2: #f9fafd;
+    --text: #242936;
+    --text-soft: #5f6779;
+    --text-faint: #8a91a3;
+    --border: #e2e5ee;
+    --accent: #635bff;
+    --accent-soft: #eeecff;
+    --accent-text: #4a42d6;
+    --green: #1a8f68;
+    --green-soft: #e7f7f0;
+    --amber: #a86a10;
+    --amber-soft: #fff5e3;
+    --code-bg: #111827;
+    --code-text: #e5e7eb;
+    --shadow: 0 10px 32px rgba(31, 38, 76, 0.07);
+    --sidebar-w: 288px;
+    --radius: 14px;
+  }
+  html[data-theme="dark"] {
+    --bg: #0d1119;
+    --bg-soft: #131926;
+    --surface: #151b27;
+    --surface-2: #1a2130;
+    --text: #e7eaf2;
+    --text-soft: #aab3c5;
+    --text-faint: #7d879b;
+    --border: #2a3242;
+    --accent: #a99dff;
+    --accent-soft: #26234a;
+    --accent-text: #c3baff;
+    --green: #63d5a8;
+    --green-soft: #17342b;
+    --amber: #f0c274;
+    --amber-soft: #3a2c18;
+    --code-bg: #0a0f18;
+    --code-text: #dbe3f0;
+    --shadow: 0 12px 36px rgba(0, 0, 0, 0.28);
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 90px; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    font-size: 15px;
+    line-height: 1.75;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--accent-text); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  button, input { font: inherit; }
+
+  .progress { position: fixed; inset: 0 auto auto 0; height: 3px; width: 0; background: linear-gradient(90deg, var(--accent), #29b6a8); z-index: 120; transition: width .1s linear; }
+
+  .topbar {
+    position: sticky; top: 0; z-index: 90;
+    height: 64px; display: flex; align-items: center; gap: 16px;
+    padding: 0 26px; background: color-mix(in srgb, var(--surface) 92%, transparent);
+    backdrop-filter: blur(14px); border-bottom: 1px solid var(--border);
+  }
+  .brand { display: flex; align-items: center; gap: 11px; min-width: 0; }
+  .brand-mark { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-text); flex: none; }
+  .brand-mark svg { width: 21px; height: 21px; }
+  .brand-name { font-weight: 750; letter-spacing: -0.02em; font-size: 16px; white-space: nowrap; }
+  .brand-sub { color: var(--text-faint); font-size: 12px; white-space: nowrap; }
+  .top-spacer { flex: 1; }
+  .top-links { display: flex; align-items: center; gap: 8px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px;
+    border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2);
+    color: var(--text-soft); font-size: 12px; line-height: 1.3; white-space: nowrap;
+  }
+  .chip:hover { border-color: var(--accent); color: var(--accent-text); text-decoration: none; }
+  .chip-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
+  .icon-btn {
+    width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--border);
+    background: var(--surface-2); color: var(--text-soft); cursor: pointer;
+    display: grid; place-items: center; transition: .18s ease;
+  }
+  .icon-btn:hover { color: var(--accent-text); border-color: var(--accent); }
+  .icon-btn svg { width: 17px; height: 17px; }
+  .menu-btn { display: none; }
+
+  .layout { display: grid; grid-template-columns: var(--sidebar-w) minmax(0, 1fr); max-width: 1480px; margin: 0 auto; }
+  .sidebar {
+    position: sticky; top: 64px; height: calc(100vh - 64px); overflow-y: auto;
+    padding: 22px 16px 40px 24px; border-right: 1px solid var(--border);
+    background: var(--surface); scrollbar-width: thin;
+  }
+  .search-wrap { position: relative; margin-bottom: 16px; }
+  .search-wrap svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); width: 15px; height: 15px; color: var(--text-faint); }
+  #search {
+    width: 100%; padding: 9px 12px 9px 34px; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--surface-2); color: var(--text); outline: none; font-size: 13px;
+  }
+  #search:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .kbd-hint { position: absolute; right: 9px; top: 50%; transform: translateY(-50%); font-size: 10px; color: var(--text-faint); border: 1px solid var(--border); border-radius: 5px; padding: 1px 4px; }
+  .nav-title { font-size: 11px; text-transform: uppercase; letter-spacing: .12em; color: var(--text-faint); margin: 0 0 8px 8px; font-weight: 700; }
+  .nav-link {
+    display: block; padding: 6px 10px; margin: 1px 0; border-radius: 8px;
+    color: var(--text-soft); font-size: 13px; line-height: 1.5;
+    border-left: 2px solid transparent; transition: .15s ease;
+  }
+  .nav-link.level-2 { font-weight: 650; margin-top: 8px; }
+  .nav-link.level-3 { padding-left: 24px; font-size: 12.5px; }
+  .nav-link:hover { background: var(--surface-2); color: var(--text); text-decoration: none; }
+  .nav-link.active { background: var(--accent-soft); color: var(--accent-text); border-left-color: var(--accent); }
+  .nav-empty { display: none; padding: 10px; color: var(--text-faint); font-size: 13px; }
+
+  .main { min-width: 0; padding: 0 44px 100px; }
+  .hero { padding: 54px 0 30px; border-bottom: 1px solid var(--border); margin-bottom: 30px; }
+  .eyebrow { display: inline-flex; align-items: center; gap: 8px; color: var(--accent-text); background: var(--accent-soft); border-radius: 999px; padding: 5px 12px; font-size: 12px; font-weight: 650; }
+  .hero h1 { font-size: clamp(28px, 4.2vw, 43px); line-height: 1.2; letter-spacing: -0.035em; margin: 18px 0 12px; }
+  .hero p { color: var(--text-soft); max-width: 760px; margin: 0 0 22px; font-size: 15px; }
+  .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px; padding: 9px 15px; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 13px; font-weight: 600;
+  }
+  .btn:hover { border-color: var(--accent); color: var(--accent-text); text-decoration: none; }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  html[data-theme="dark"] .btn.primary { color: #171329; }
+  .btn.primary:hover { opacity: .9; color: #fff; }
+  html[data-theme="dark"] .btn.primary:hover { color: #171329; }
+
+  .article { max-width: 940px; }
+  .article h2 {
+    font-size: 24px; line-height: 1.35; letter-spacing: -0.02em;
+    margin: 52px 0 16px; padding: 0 0 10px; border-bottom: 1px solid var(--border);
+  }
+  .article h3 { font-size: 18px; margin: 30px 0 10px; letter-spacing: -0.01em; }
+  .article h4 { font-size: 15px; margin: 22px 0 8px; }
+  .article p { margin: 10px 0; }
+  .article ul, .article ol { padding-left: 24px; margin: 10px 0; }
+  .article li { margin: 4px 0; }
+  .article strong { font-weight: 700; }
+  .article hr { border: 0; border-top: 1px solid var(--border); margin: 38px 0; }
+
+  .article blockquote {
+    margin: 18px 0; padding: 13px 18px; border-left: 3px solid var(--accent);
+    background: var(--accent-soft); border-radius: 0 10px 10px 0; color: var(--text-soft);
+  }
+  .article blockquote p { margin: 4px 0; }
+
+  .code-block { position: relative; margin: 16px 0 20px; }
+  .code-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 7px 12px; border-radius: 10px 10px 0 0; background: #1e293b; color: #94a3b8;
+    font-size: 11px; letter-spacing: .06em; text-transform: uppercase;
+  }
+  .copy-btn {
+    border: 1px solid #475569; background: #334155; color: #e2e8f0; border-radius: 6px;
+    padding: 3px 9px; font-size: 11px; cursor: pointer; text-transform: none; letter-spacing: 0;
+  }
+  .copy-btn:hover { background: #475569; }
+  .article pre {
+    margin: 0; padding: 16px 18px; overflow-x: auto; border-radius: 0 0 10px 10px;
+    background: var(--code-bg); color: var(--code-text); font-size: 12.5px; line-height: 1.7;
+    tab-size: 2; scrollbar-width: thin;
+  }
+  .article pre code { background: none; padding: 0; font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace; }
+  .article :not(pre) > code {
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 5px;
+    padding: 1px 5px; font-size: .9em; color: var(--accent-text);
+    font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  }
+
+  .table-wrap { overflow-x: auto; margin: 18px 0 22px; border: 1px solid var(--border); border-radius: 10px; }
+  .article table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 480px; }
+  .article th, .article td { padding: 9px 13px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top; }
+  .article th { background: var(--surface-2); font-weight: 700; color: var(--text); white-space: nowrap; }
+  .article tr:last-child td { border-bottom: 0; }
+  .article tbody tr:hover { background: var(--surface-2); }
+
+  .anchor { opacity: 0; margin-left: 9px; font-size: .7em; color: var(--text-faint); }
+  h2:hover .anchor, h3:hover .anchor { opacity: 1; }
+
+  .footer { margin-top: 60px; padding-top: 22px; border-top: 1px solid var(--border); color: var(--text-faint); font-size: 12px; display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; }
+
+  .back-top { position: fixed; right: 24px; bottom: 24px; z-index: 80; opacity: 0; pointer-events: none; transition: .2s ease; }
+  .back-top.show { opacity: 1; pointer-events: auto; }
+  .back-top button { width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface); color: var(--text-soft); cursor: pointer; box-shadow: var(--shadow); }
+  .back-top button:hover { color: var(--accent-text); border-color: var(--accent); }
+
+  .backdrop { display: none; }
+
+  @media (max-width: 1050px) {
+    .layout { grid-template-columns: 1fr; }
+    .menu-btn { display: grid; }
+    .sidebar {
+      position: fixed; z-index: 100; top: 64px; left: 0; width: min(320px, 86vw);
+      transform: translateX(-105%); transition: transform .22s ease; box-shadow: var(--shadow);
+    }
+    body.nav-open .sidebar { transform: translateX(0); }
+    body.nav-open .backdrop { display: block; position: fixed; inset: 64px 0 0; background: rgba(8, 12, 22, .45); z-index: 95; }
+    .main { padding: 0 26px 80px; }
+  }
+  @media (max-width: 640px) {
+    .topbar { padding: 0 14px; gap: 8px; height: 58px; }
+    .brand-sub, .top-links .chip { display: none; }
+    .sidebar { top: 58px; height: calc(100vh - 58px); }
+    body.nav-open .backdrop { inset: 58px 0 0; }
+    .main { padding: 0 18px 70px; }
+    .hero { padding: 34px 0 22px; }
+    .article h2 { font-size: 21px; margin-top: 40px; }
+    .article pre { font-size: 12px; padding: 13px; }
+  }
+  @media print {
+    .topbar, .sidebar, .back-top, .progress, .backdrop, .copy-btn, .code-head { display: none !important; }
+    .layout { display: block; }
+    .main { padding: 0; }
+    body { background: #fff; color: #000; }
+    .article pre { background: #f4f4f4; color: #000; white-space: pre-wrap; }
+  }
+</style>
+</head>
+<body>
+<div class="progress" id="progress"></div>
+<header class="topbar">
+  <button class="icon-btn menu-btn" id="menuBtn" aria-label="打开目录">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+  </button>
+  <div class="brand">
+    <div class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/>
+        <path d="M14 17.5l2 2 4-4"/>
+      </svg>
+    </div>
+    <div>
+      <div class="brand-name">SJTU 签到提醒 · 使用教程</div>
+      <div class="brand-sub">从第一次扫码到开发维护的交互式指南</div>
+    </div>
+  </div>
+  <div class="top-spacer"></div>
+  <div class="top-links">
+    <a class="chip" href="../index.html">官网首页 ↗</a>
+    <a class="chip" href="https://github.com/determine123/sjtu-canvas-reminder" target="_blank" rel="noopener">源码仓库 ↗</a>
+    <a class="chip" href="https://github.com/determine123/sjtu-canvas-reminder/blob/main/README.md" target="_blank" rel="noopener"><span class="chip-dot"></span>v2.8.0 · README ↗</a>
+    <button class="icon-btn" id="themeBtn" aria-label="切换明暗主题" title="切换明暗主题">
+      <svg id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8Z"/></svg>
+    </button>
+  </div>
+</header>
+
+<div class="backdrop" id="backdrop"></div>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <div class="search-wrap">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="search" type="search" placeholder="搜索章节…" autocomplete="off" aria-label="搜索章节">
+      <span class="kbd-hint">⌘K</span>
+    </div>
+    <p class="nav-title">目录</p>
+    <nav id="nav"><a class="nav-link level-2" href="#1-教程总览-它解决什么问题" data-target="1-教程总览-它解决什么问题">1. 教程总览：它解决什么问题</a>
+<a class="nav-link level-2" href="#2-安装与首次启动" data-target="2-安装与首次启动">2. 安装与首次启动</a>
+<a class="nav-link level-3" href="#2-1-安装步骤" data-target="2-1-安装步骤">2.1 安装步骤</a>
+<a class="nav-link level-3" href="#2-2-首次启动检查清单" data-target="2-2-首次启动检查清单">2.2 首次启动检查清单</a>
+<a class="nav-link level-3" href="#2-3-更新与多目录安装" data-target="2-3-更新与多目录安装">2.3 更新与多目录安装</a>
+<a class="nav-link level-2" href="#3-三分钟上手-一次完整的课堂签到" data-target="3-三分钟上手-一次完整的课堂签到">3. 三分钟上手：一次完整的课堂签到</a>
+<a class="nav-link level-2" href="#4-界面地图-弹窗-扫描器与日志" data-target="4-界面地图-弹窗-扫描器与日志">4. 界面地图：弹窗、扫描器与日志</a>
+<a class="nav-link level-3" href="#4-1-弹窗三个标签页" data-target="4-1-弹窗三个标签页">4.1 弹窗三个标签页</a>
+<a class="nav-link level-3" href="#4-2-监控页关键区域" data-target="4-2-监控页关键区域">4.2 监控页关键区域</a>
+<a class="nav-link level-3" href="#4-3-扫描器窗口" data-target="4-3-扫描器窗口">4.3 扫描器窗口</a>
+<a class="nav-link level-2" href="#5-屏幕扫描器-捕获-识别与诊断" data-target="5-屏幕扫描器-捕获-识别与诊断">5. 屏幕扫描器：捕获、识别与诊断</a>
+<a class="nav-link level-3" href="#5-1-共享什么最合适" data-target="5-1-共享什么最合适">5.1 共享什么最合适</a>
+<a class="nav-link level-3" href="#5-2-识别流程" data-target="5-2-识别流程">5.2 识别流程</a>
+<a class="nav-link level-3" href="#5-3-看懂诊断面板" data-target="5-3-看懂诊断面板">5.3 看懂诊断面板</a>
+<a class="nav-link level-3" href="#5-4-截图诊断" data-target="5-4-截图诊断">5.4 截图诊断</a>
+<a class="nav-link level-2" href="#6-直播追帧与识别后刷新" data-target="6-直播追帧与识别后刷新">6. 直播追帧与识别后刷新</a>
+<a class="nav-link level-3" href="#6-1-当前直播追帧" data-target="6-1-当前直播追帧">6.1 当前直播追帧</a>
+<a class="nav-link level-3" href="#6-2-发现签到码后刷新原直播并追帧" data-target="6-2-发现签到码后刷新原直播并追帧">6.2 发现签到码后刷新原直播并追帧</a>
+<a class="nav-link level-2" href="#7-语音与字幕触发" data-target="7-语音与字幕触发">7. 语音与字幕触发</a>
+<a class="nav-link level-3" href="#7-1-播放器字幕-无需音频服务" data-target="7-1-播放器字幕-无需音频服务">7.1 播放器字幕（无需音频服务）</a>
+<a class="nav-link level-3" href="#7-2-共享课堂语音-可选-默认关闭" data-target="7-2-共享课堂语音-可选-默认关闭">7.2 共享课堂语音（可选，默认关闭）</a>
+<a class="nav-link level-2" href="#8-自动签到-条件-判定与边界" data-target="8-自动签到-条件-判定与边界">8. 自动签到：条件、判定与边界</a>
+<a class="nav-link level-3" href="#8-1-什么样的二维码才会被接受" data-target="8-1-什么样的二维码才会被接受">8.1 什么样的二维码才会被接受</a>
+<a class="nav-link level-3" href="#8-2-提交流程与结果判定" data-target="8-2-提交流程与结果判定">8.2 提交流程与结果判定</a>
+<a class="nav-link level-2" href="#9-canvas-签到表格监控" data-target="9-canvas-签到表格监控">9. Canvas 签到表格监控</a>
+<a class="nav-link level-3" href="#9-1-添加课程" data-target="9-1-添加课程">9.1 添加课程</a>
+<a class="nav-link level-3" href="#9-2-监控行为" data-target="9-2-监控行为">9.2 监控行为</a>
+<a class="nav-link level-3" href="#9-3-健康状态与通知清理" data-target="9-3-健康状态与通知清理">9.3 健康状态与通知清理</a>
+<a class="nav-link level-2" href="#10-课前提醒-课表-单双周与临时调整" data-target="10-课前提醒-课表-单双周与临时调整">10. 课前提醒：课表、单双周与临时调整</a>
+<a class="nav-link level-3" href="#10-1-添加课程提醒" data-target="10-1-添加课程提醒">10.1 添加课程提醒</a>
+<a class="nav-link level-3" href="#10-2-停课与单次改期" data-target="10-2-停课与单次改期">10.2 停课与单次改期</a>
+<a class="nav-link level-3" href="#10-3-临时暂停全部课前提醒" data-target="10-3-临时暂停全部课前提醒">10.3 临时暂停全部课前提醒</a>
+<a class="nav-link level-2" href="#11-手机推送-三种服务配置" data-target="11-手机推送-三种服务配置">11. 手机推送：三种服务配置</a>
+<a class="nav-link level-2" href="#12-设置项速查表" data-target="12-设置项速查表">12. 设置项速查表</a>
+<a class="nav-link level-2" href="#13-隐私-权限与数据边界" data-target="13-隐私-权限与数据边界">13. 隐私、权限与数据边界</a>
+<a class="nav-link level-2" href="#14-常见问题排查" data-target="14-常见问题排查">14. 常见问题排查</a>
+<a class="nav-link level-2" href="#15-开发者指南-架构-测试-打包与同步" data-target="15-开发者指南-架构-测试-打包与同步">15. 开发者指南：架构、测试、打包与同步</a>
+<a class="nav-link level-3" href="#15-1-文件地图" data-target="15-1-文件地图">15.1 文件地图</a>
+<a class="nav-link level-3" href="#15-2-本地回归测试" data-target="15-2-本地回归测试">15.2 本地回归测试</a>
+<a class="nav-link level-3" href="#15-3-打包与发布" data-target="15-3-打包与发布">15.3 打包与发布</a>
+<a class="nav-link level-3" href="#15-4-贡献约定" data-target="15-4-贡献约定">15.4 贡献约定</a>
+<a class="nav-link level-2" href="#16-附录-术语-速查与学习路线" data-target="16-附录-术语-速查与学习路线">16. 附录：术语、速查与学习路线</a>
+<a class="nav-link level-3" href="#16-1-术语表" data-target="16-1-术语表">16.1 术语表</a>
+<a class="nav-link level-3" href="#16-2-常用操作速查" data-target="16-2-常用操作速查">16.2 常用操作速查</a>
+<a class="nav-link level-3" href="#16-3-推荐学习路线" data-target="16-3-推荐学习路线">16.3 推荐学习路线</a></nav>
+    <p class="nav-empty" id="navEmpty">没有匹配的章节</p>
+  </aside>
+
+  <main class="main">
+    <section class="hero" id="top">
+      <span class="eyebrow">SJTU CANVAS REMINDER 2.8.0 · 中文完整指南</span>
+      <h1>SJTU Canvas 签到提醒 · 全面使用教程</h1>
+      <p>一份从第一次扫码到工程维护的实战手册：掌握屏幕扫描、直播追帧、语音字幕触发、自动签到判定、Canvas 表格监控、课前提醒与手机推送，并理解隐私边界和问题排查方法。</p>
+      <div class="hero-actions">
+        <a class="btn primary" href="#1-教程总览-它解决什么问题">开始阅读 ↓</a>
+        <a class="btn" href="#16-附录-术语-速查与学习路线">速查与路线</a>
+        <a class="btn" href="https://github.com/determine123/sjtu-canvas-reminder" target="_blank" rel="noopener">源码仓库 ↗</a>
+      </div>
+    </section>
+
+    <article class="article" id="article">
+<p>面向 Microsoft Edge 的 Manifest V3 扩展教程。覆盖从安装、第一次扫码，到直播追帧、Canvas 表格监控、课前提醒、手机推送和开发者维护的完整路径。</p>
+<blockquote>
+<p>当前版本：<strong>2.8.0</strong>。项目由个人维护，与上海交通大学官方无隶属关系。所有学校接口和课堂行为都可能变化，请以实际课堂页面和学校签到记录为准。</p>
+</blockquote>
+<h2 id="1-教程总览-它解决什么问题">1. 教程总览：它解决什么问题</h2>
+<p>这门插件把课堂上“看到签到码 → 打开链接 → 提交 → 确认结果”的过程拆成几个可独立开关的能力。你可以只用其中一部分。</p>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>推荐用法</th>
+<th>相关章节</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>老师突然说“现在扫码签到”</td>
+<td>打开屏幕扫描器，共享课堂标签页；语音/字幕可触发加速扫描</td>
+<td>第 5、7 章</td>
+</tr>
+<tr>
+<td>直播有延迟，想追上老师当前进度</td>
+<td>在直播页点击“当前直播追帧”，或开启“发现签到码后刷新原直播并追帧”</td>
+<td>第 6 章</td>
+</tr>
+<tr>
+<td>签到码在 Canvas 签到工具表格里出现</td>
+<td>添加监控课程并启用表格监控</td>
+<td>第 9 章</td>
+</tr>
+<tr>
+<td>怕忘记上课时间</td>
+<td>添加课前提醒，设置提前分钟数、单双周和临时停课改期</td>
+<td>第 10 章</td>
+</tr>
+<tr>
+<td>不在电脑前也想收到提醒</td>
+<td>开启可选的 PushPlus / Server酱 / Telegram 推送</td>
+<td>第 11 章</td>
+</tr>
+<tr>
+<td>想确认学校登录状态是否正常</td>
+<td>在“监控 → 运行状态”点击“检查登录状态”</td>
+<td>第 4 章</td>
+</tr>
+</tbody>
+</table>
+<p><strong>设计边界（重要）</strong>：</p>
+<ul>
+<li>不保存 jAccount 密码，不自动处理验证码或短信登录。</li>
+<li>不生成、不伪造雷达定位坐标；“签到类型提示”只做文字分类。</li>
+<li>画面只在本机内存识别，不上传，不保存课堂截图。</li>
+<li>自动签到默认开启（2.2.1 起），但画面捕获始终需要本人授权；你可以随时关闭。</li>
+</ul>
+<h2 id="2-安装与首次启动">2. 安装与首次启动</h2>
+<h3 id="2-1-安装步骤">2.1 安装步骤</h3>
+<pre><code class="language-bash">git clone https://github.com/determine123/sjtu-canvas-reminder.git
+</code></pre>
+<ol>
+<li>打开 Edge，在地址栏输入 <code>edge://extensions</code>。</li>
+<li>开启左下角“开发人员模式”。</li>
+<li>点击“加载解压缩的扩展”，选择<strong>直接包含 <code>manifest.json</code> 的文件夹</strong>。</li>
+<li>把插件图标固定到工具栏，方便上课时一键打开。</li>
+<li>在 Edge 中登录学校（Canvas / mlearning），然后在插件“设置”中点击“测试通知与声音”。</li>
+</ol>
+<p>不要直接选择 ZIP；如果从 GitHub 下载 ZIP，要进入解压后的仓库文件夹再加载。插件运行时依赖该目录，<strong>请不要移动或删除</strong>。</p>
+<h3 id="2-2-首次启动检查清单">2.2 首次启动检查清单</h3>
+<ul>
+<li>在 Edge 中完成学校登录；未登录时表格监控和自动签到都无法工作。</li>
+<li>打开插件“监控”页，确认“运行状态”显示本次会话的统计；点击“检查登录状态”，确认本机有学校 Cookie。</li>
+<li>在“设置”中确认“自动签到”是否符合你的意愿；默认开启，关闭后会被保留。</li>
+<li>点击“测试通知与声音”，确认系统通知没有被 Edge 或 Windows 静音。</li>
+</ul>
+<blockquote>
+<p>“检查登录状态”只读取本机 Cookie 是否存在，<strong>不访问签到接口、不提交任何请求</strong>，也不能保证凭据一定有效。</p>
+</blockquote>
+<h3 id="2-3-更新与多目录安装">2.3 更新与多目录安装</h3>
+<p>更新同一目录的源码后，回到 <code>edge://extensions</code> 点击“重新加载”即可，课程、偏好和自动签到开关都会保留。换一个目录加载会得到<strong>独立实例</strong>，原有设置不会跟随迁移。</p>
+<p>从 GitHub Actions 成功运行的 Artifacts 中下载的 ZIP，解压后 <code>manifest.json</code> 就在根目录，选择该目录即可。</p>
+<h2 id="3-三分钟上手-一次完整的课堂签到">3. 三分钟上手：一次完整的课堂签到</h2>
+<ol>
+<li>上课前，在 Edge 中打开课堂直播页，并确认学校已登录。</li>
+<li>点击插件图标 → <strong>打开屏幕扫描器（推荐）</strong>。</li>
+<li>点击“选择课堂画面并开始”，在系统选择器中选择<strong>课堂直播标签页</strong>或播放器窗口，不要选扫描器自己。</li>
+<li>预览里出现清晰完整的二维码后，右侧“识别与签到”会显示结果；如开启自动签到，插件会用当前 Edge 登录状态提交。</li>
+<li>打开 Canvas 或学校签到记录，<strong>人工核对最终状态</strong>。</li>
+<li>下课后点击“停止扫描”。字幕绑定会同时解除，语音也会停止。</li>
+</ol>
+<p>如果直播页是交大直播且支持追帧，可在第 2 步之前先在直播页点击“当前直播追帧”；或在扫描器中勾选“发现签到码后刷新原直播并追帧”。</p>
+<h2 id="4-界面地图-弹窗-扫描器与日志">4. 界面地图：弹窗、扫描器与日志</h2>
+<h3 id="4-1-弹窗三个标签页">4.1 弹窗三个标签页</h3>
+<table>
+<thead>
+<tr>
+<th>标签页</th>
+<th>你能做什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>监控</strong></td>
+<td>打开扫描器、旧版标签页扫描、直播追帧、登录状态检查、待处理提醒、本次会话统计</td>
+</tr>
+<tr>
+<td><strong>课程</strong></td>
+<td>添加/删除 Canvas 监控课程、开关表格监控、课前提醒与提前分钟数、临时暂停、课表与停课改期</td>
+</tr>
+<tr>
+<td><strong>设置</strong></td>
+<td>自动签到、提示音、自动打开课程页、检查间隔、手机推送、最近事件日志</td>
+</tr>
+</tbody>
+</table>
+<h3 id="4-2-监控页关键区域">4.2 监控页关键区域</h3>
+<ul>
+<li><strong>屏幕扫描器入口</strong>：主推荐路径；旁边保留“旧版标签页扫描”，后者要求课堂标签页保持前台。</li>
+<li><strong>直播追帧</strong>：在当前交大直播标签页点击“当前直播追帧”，结果写在按钮下方。</li>
+<li><strong>运行状态</strong>：显示本次会话运行时长、表格检查次数、二维码发现次数、签到提交次数；提供登录状态检查和学校登录入口。</li>
+<li><strong>待处理提醒</strong>：新签到、登录过期、监控健康异常等会集中在这里；点“全部已收到”清除。</li>
+<li><strong>最近打开签到页</strong>：识别到有效二维码后，“打开最近的签到页”会在 5 分钟内可用。</li>
+</ul>
+<h3 id="4-3-扫描器窗口">4.3 扫描器窗口</h3>
+<p>扫描器是独立窗口，由系统共享选择器授权。左侧是画面预览和工具栏，右侧依次是“语音与字幕触发”“识别与签到”“扫描诊断”。</p>
+<table>
+<thead>
+<tr>
+<th>控件</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>选择课堂画面并开始</td>
+<td>调用系统共享选择器；可共享标签页、窗口或整屏</td>
+</tr>
+<tr>
+<td>停止扫描</td>
+<td>停止捕获、字幕读取和语音</td>
+</tr>
+<tr>
+<td>取消框选</td>
+<td>清除手动 ROI，回到全图识别</td>
+</tr>
+<tr>
+<td>用截图检查识别</td>
+<td>本地解码一张图片，<strong>不会签到、不会上传</strong></td>
+</tr>
+<tr>
+<td>检查学校登录 / 打开学校登录页</td>
+<td>只检查 Cookie 是否存在 / 打开登录页</td>
+</tr>
+<tr>
+<td>打开学校签到页 / 登录后重新尝试</td>
+<td>手动打开最近有效链接 / 登录失败后重试一次</td>
+</tr>
+<tr>
+<td>发现签到码后刷新原直播并追帧</td>
+<td>仅从直播页打开扫描器时出现；一次共享只自动刷新一次</td>
+</tr>
+<tr>
+<td>打开签到页（独立系统）</td>
+<td>识别 <code>qiandao.sjtu.edu.cn/qd.php</code> 时出现的手动入口</td>
+</tr>
+</tbody>
+</table>
+<h2 id="5-屏幕扫描器-捕获-识别与诊断">5. 屏幕扫描器：捕获、识别与诊断</h2>
+<h3 id="5-1-共享什么最合适">5.1 共享什么最合适</h3>
+<p>优先级：<strong>课堂直播标签页 &gt; 播放器窗口 &gt; 整个屏幕</strong>。共享标签页时勾选“共享标签页音频”才能使用语音触发。不要选择扫描器自身页面，否则会形成自我捕获。</p>
+<p>请让扫描窗口保持可见。最小化、锁屏、休眠或受保护视频内容都可能拿不到有效画面。</p>
+<h3 id="5-2-识别流程">5.2 识别流程</h3>
+<ol>
+<li>本地 ZBar WASM 与 jsQR 依次尝试解码，支持一帧多个二维码。</li>
+<li>首次识别后自动追踪二维码区域；局部成功就跳过全图，局部失效回退全画面。</li>
+<li>也可以在预览中拖动鼠标框选二维码区域，再用“取消框选”恢复。</li>
+<li>只有满足学校签到链接格式的二维码才会进入自动签到；其他二维码仅显示描述。</li>
+</ol>
+<p>扫描器请求约 10 帧/秒（最高 15），目标扫描周期 250 ms；实际帧率受来源帧率、解码耗时和浏览器节流影响。网络等待不占用解码锁，同一签到请求会去重。</p>
+<h3 id="5-3-看懂诊断面板">5.3 看懂诊断面板</h3>
+<table>
+<thead>
+<tr>
+<th>指标</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>画面尺寸</td>
+<td>当前捕获帧的宽高</td>
+</tr>
+<tr>
+<td>采集帧率</td>
+<td>实际采集帧率</td>
+</tr>
+<tr>
+<td>本帧识别</td>
+<td>当前帧解码耗时</td>
+</tr>
+<tr>
+<td>签到耗时</td>
+<td>登录准备、接口请求和总耗时</td>
+</tr>
+<tr>
+<td>累计扫描 / 最近扫描</td>
+<td>本次共享处理的帧数与时间</td>
+</tr>
+<tr>
+<td>本次识别数量 / 识别引擎</td>
+<td>当前帧解出的码数量，引擎为 ZBar WASM + jsQR</td>
+</tr>
+</tbody>
+</table>
+<p>诊断列表会分别提示黑屏、其他二维码、缺少签到参数等情况。本机合成 1080p 场景一次测量全图约 156 ms、追踪区域约 10 ms，仅是测试场景数据，<strong>不是课堂延迟保证</strong>。</p>
+<h3 id="5-4-截图诊断">5.4 截图诊断</h3>
+<p>“用截图检查识别”只在本地解码，不会提交签到，也不会上传图片。适合在课堂结束后复盘“为什么当时没识别出来”。</p>
+<h2 id="6-直播追帧与识别后刷新">6. 直播追帧与识别后刷新</h2>
+<h3 id="6-1-当前直播追帧">6.1 当前直播追帧</h3>
+<p>在正在播放的交大直播标签页打开插件，点击“当前直播追帧”：</p>
+<ul>
+<li>扩展选择页面上最大的可见播放视频，检查是否有可用的直播边缘。</li>
+<li>确认是直播后临时设为 <strong>1.25×</strong>，接近边缘约 1.5 秒或满 <strong>25 秒</strong>后恢复原倍速。</li>
+<li>暂停、缓冲、跳转、手动改速或页面离开都会提前结束追帧。</li>
+</ul>
+<p>如果播放器不报告直播边缘，或视频是普通点播，扩展会明确提示“无法追帧”，不会强行修改播放速度。</p>
+<h3 id="6-2-发现签到码后刷新原直播并追帧">6.2 发现签到码后刷新原直播并追帧</h3>
+<p>从交大直播页打开扫描器时，扫描器能识别原直播标签页，并显示这个选项。勾选后：</p>
+<ol>
+<li>首次识别到有效签到码时，先保留签到链接；</li>
+<li>刷新原直播标签页，并尝试追帧；</li>
+<li>每次重新共享只自动刷新一次，避免轮换签到码反复打断直播。</li>
+</ol>
+<p>若刷新后需要手动点播放，请切回原直播页处理。该选项只在直播页打开扫描器时出现。</p>
+<h2 id="7-语音与字幕触发">7. 语音与字幕触发</h2>
+<p>语音和字幕里的“签到”“现在扫码签到”只是<strong>扫描提示</strong>，不是签到参数。触发后扩展会清除旧追踪位置并进入约 15 秒的加速模式（目标周期 100 ms）；只有画面里真正解出有效学校二维码，才可能自动提交。</p>
+<h3 id="7-1-播放器字幕-无需音频服务">7.1 播放器字幕（无需音频服务）</h3>
+<ol>
+<li>保持课堂网页打开，在播放器中开启字幕。</li>
+<li>开始扫描后，在“语音与字幕触发”中刷新列表，选中课堂标签页并“绑定字幕”。</li>
+<li>插件读取该页面及可访问 iframe 中的播放器字幕节点、活动 textTracks。</li>
+<li>停止扫描会解除绑定；下次使用需重新绑定。</li>
+</ol>
+<p>只绑定用户选择的 <code>sjtu.edu.cn</code> 课堂页面，不扫描全页聊天记录。<strong>烧录在视频像素里的字幕</strong>、Windows 实时字幕或其他程序窗口的文字无法从 DOM 读到，这类情况改用语音。</p>
+<h3 id="7-2-共享课堂语音-可选-默认关闭">7.2 共享课堂语音（可选，默认关闭）</h3>
+<ol>
+<li>勾选“启用共享课堂语音识别”，阅读音频处理说明。</li>
+<li>重新选择共享课堂标签页，并在系统选择器中勾选“共享标签页音频”。</li>
+<li>扫描启动后按提示点击“启动语音”；没有音轨会明确提示，不会退回麦克风。</li>
+<li>可以单独停止语音；停止扫描也会停止语音。</li>
+</ol>
+<p><strong>音频可能由浏览器在线语音服务处理。</strong> 该选项默认关闭，启用与否由你决定；插件不保存音频或完整转录，也不自行上传第三方接口。中文识别受 Edge 的 API 和服务可用性影响，不能保证离线工作。当前实现对 Edge 135 之前的版本禁用该功能。</p>
+<p>过滤“不要签到”“签到结束”和常见功能讨论；重复结果至少间隔 15 秒，同一句话 60 秒内不重复触发。日志只记录通用事件，不写课堂原文。</p>
+<h2 id="8-自动签到-条件-判定与边界">8. 自动签到：条件、判定与边界</h2>
+<h3 id="8-1-什么样的二维码才会被接受">8.1 什么样的二维码才会被接受</h3>
+<p>二维码必须同时满足：</p>
+<ul>
+<li><code>https</code> 协议，主机名 <code>mlearning.sjtu.edu.cn</code>，无端口、用户名、密码或 hash；</li>
+<li>路径严格为 <code>/lms/mobile2/forscan/</code>；</li>
+<li>查询参数 <code>courseCode</code>、<code>rollCallToken</code>、<code>signHistoryId</code> 各恰好出现一次，非空且不超过 2048 字符；</li>
+<li>整个链接不超过 8192 字符。</li>
+</ul>
+<p>不符合的链接不会提交。<code>qiandao.sjtu.edu.cn/qd.php</code> 会被识别为独立签到系统，只提供手动打开入口。</p>
+<h3 id="8-2-提交流程与结果判定">8.2 提交流程与结果判定</h3>
+<ul>
+<li>使用当前 Edge 配置中 mlearning 的 token Cookie；没有凭据时尝试初始化学校会话，仍失败则提示手动登录。</li>
+<li>只向 <code>https://mlearning.sjtu.edu.cn/lms-lti-rollcall-sjtu/sign/scan/</code> 提交，不向任意二维码站点发送凭据。</li>
+<li>只有 HTTP 成功、<code>resultCode</code> 为 <code>200</code> 且 <code>body.status</code> 为 <code>NORMAL</code> 时才显示“服务端确认成功”。</li>
+<li>登录准备失败时可点击“登录完成，重新尝试自动签到”。</li>
+<li>超时、未知业务返回或提交后中断<strong>不会自动重发</strong>；已经发出的请求无法撤回，请人工核对。</li>
+<li>去重记录用 SHA-256 标识，只保留结果与时间，最多 200 项、7 天，不保存完整二维码或令牌。</li>
+</ul>
+<blockquote>
+<p>模拟测试不能证明真实课堂接口仍可用。学校接口变化或登录方式改变后，可能需要适配；请遵守适用的课堂要求。</p>
+</blockquote>
+<h2 id="9-canvas-签到表格监控">9. Canvas 签到表格监控</h2>
+<h3 id="9-1-添加课程">9.1 添加课程</h3>
+<p>在“课程 → 签到表格监控”点击“添加监控课程”，填写：</p>
+<ul>
+<li>课程名称；</li>
+<li>纯数字课程编号（默认使用签到工具 6650），或完整地址：</li>
+</ul>
+<pre><code class="language-text">https://oc.sjtu.edu.cn/courses/课程编号/external_tools/工具编号
+</code></pre>
+<p>在 Canvas 课程左侧点击“点名签到”，复制地址栏地址即可。<code>v.sjtu.edu.cn</code> 的直播地址<strong>不是</strong>签到工具地址，应使用屏幕扫描器。最多添加 20 门监控课程。</p>
+<h3 id="9-2-监控行为">9.2 监控行为</h3>
+<ul>
+<li>主动启用“签到表格监控”，并保持对应签到页面打开。</li>
+<li>“自动打开课程页”可补齐缺失的课程标签页。</li>
+<li>检查间隔可选 30 秒 / 1 分钟 / 2 分钟 / 5 分钟 / 10 分钟；设置值会被归一化到 30–600 秒。</li>
+<li>监控会定期刷新签到工具页，不要在该页保留未提交表单。</li>
+<li>表格识别依赖“签到号／签到编号”“状态”“创建／开始／发起时间”等列；首次活动签到、新活动记录或状态转为活动时提醒。</li>
+<li>表格行会按文字标注雷达、数字、二维码或未知类型，提醒文案只做分类提示；不自动提交数字码，也不生成定位坐标。</li>
+</ul>
+<h3 id="9-3-健康状态与通知清理">9.3 健康状态与通知清理</h3>
+<ul>
+<li>课程基准与开关持久化，Edge 重启后恢复。</li>
+<li>检测到登录页或过期状态时，每门课程只提醒一次；重新登录并成功读取后解除标记并清除旧通知。</li>
+<li>连续两分钟读不到表格或课程脚本未响应，也会每门课程只提醒一次；恢复后重新布防。</li>
+<li>删除课程时，该课程的表格、登录和健康通知会一并清除。</li>
+<li>字段或域名变化可能需要适配。</li>
+</ul>
+<h2 id="10-课前提醒-课表-单双周与临时调整">10. 课前提醒：课表、单双周与临时调整</h2>
+<h3 id="10-1-添加课程提醒">10.1 添加课程提醒</h3>
+<p>在“课程 → 课前提醒”启用开关并添加课程，填写名称、上课日、时间、起止日期和地点。</p>
+<ul>
+<li>全部按<strong>北京时间</strong>计算。</li>
+<li>提前分钟数可在“课程 → 课前提醒”设置为 0–120 的整数，默认 30；<strong>0 表示上课时刻提醒</strong>。修改后立即重排后续闹钟。</li>
+<li>单双周需填写学期第一周的周一日期作为锚点。</li>
+<li>最多 100 条课前提醒。</li>
+</ul>
+<h3 id="10-2-停课与单次改期">10.2 停课与单次改期</h3>
+<p>每门课可展开“停课 / 单次改期”：</p>
+<ul>
+<li>原上课日期必须是当前课表中已安排的上课日；</li>
+<li>改期日期需在课程起止范围内，可单独设置时间和地点；</li>
+<li>同一上课日只保留一条调整记录；每门课最多 50 条；</li>
+<li>调整后自动重排下一次提醒；若改期后的日期恰好也是原有上课日，同一时段只生成一条提醒。</li>
+</ul>
+<h3 id="10-3-临时暂停全部课前提醒">10.3 临时暂停全部课前提醒</h3>
+<p>节假日、考试周或临时离校时，在“课前提醒”区域选择截止日期并暂停。暂停截止到北京时间当天 23:59:59，之后自动恢复，也可随时点“立即恢复”。</p>
+<p>暂停只影响课前提醒，<strong>不会</strong>关闭 Canvas 表格监控，也不会停止二维码扫描或自动签到。</p>
+<p>跨午夜课程在前一天提醒；休眠恢复后尚未开课可补报，开课后不补报。浏览器关闭或电脑休眠期间不能保证提醒准时送达。</p>
+<h2 id="11-手机推送-三种服务配置">11. 手机推送：三种服务配置</h2>
+<p>默认关闭。在“设置 → 手机推送”开启后，按需填写自己服务的密钥：</p>
+<table>
+<thead>
+<tr>
+<th>服务</th>
+<th>需要填写</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PushPlus</td>
+<td>Token</td>
+<td>保存时请求 <code>www.pushplus.plus</code> 域名权限</td>
+</tr>
+<tr>
+<td>Server酱</td>
+<td>SendKey</td>
+<td>保存时请求 <code>sctapi.ftqq.com</code> 域名权限</td>
+</tr>
+<tr>
+<td>Telegram</td>
+<td>Bot Token + Chat ID</td>
+<td>两者必须同时填写，保存时请求 <code>api.telegram.org</code> 权限</td>
+</tr>
+</tbody>
+</table>
+<ol>
+<li>勾选“启用”，填入密钥后保存。浏览器会请求对应域名权限，拒绝授权则不会保存。</li>
+<li>点击“测试手机推送”，确认手机<strong>实际收到</strong>。</li>
+<li>只发送签到变化、上课提醒和测试消息，不发送账号密码或课堂原文。</li>
+</ol>
+<p>每个服务每次提醒只请求一次，失败不自动重试；日志只记录服务名、接口是否接受和数字错误码，不记录密钥。服务返回成功只代表接口已接受，<strong>不代表手机已收到</strong>。</p>
+<h2 id="12-设置项速查表">12. 设置项速查表</h2>
+<table>
+<thead>
+<tr>
+<th>设置</th>
+<th>默认值</th>
+<th>范围 / 选项</th>
+<th>影响</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>自动签到</td>
+<td>开启</td>
+<td>开 / 关</td>
+<td>识别有效二维码后是否尝试提交</td>
+</tr>
+<tr>
+<td>提示音</td>
+<td>开启</td>
+<td>开 / 关</td>
+<td>每次提醒最长 30 秒</td>
+</tr>
+<tr>
+<td>自动打开课程页</td>
+<td>关闭</td>
+<td>开 / 关</td>
+<td>开启表格监控时补齐课程标签页</td>
+</tr>
+<tr>
+<td>表格检查间隔</td>
+<td>60 秒</td>
+<td>30 / 60 / 120 / 300 / 600 秒</td>
+<td>监控轮询周期</td>
+</tr>
+<tr>
+<td>课前提醒开关</td>
+<td>关闭</td>
+<td>开 / 关</td>
+<td>是否计划课前闹钟</td>
+</tr>
+<tr>
+<td>提前提醒分钟数</td>
+<td>30</td>
+<td>0–120 整数</td>
+<td>上课前多久提醒，0 为上课时刻</td>
+</tr>
+<tr>
+<td>课前临时暂停</td>
+<td>无</td>
+<td>截止日期</td>
+<td>暂停全部课前提醒至当天结束</td>
+</tr>
+<tr>
+<td>手机推送</td>
+<td>关闭</td>
+<td>开 / 关</td>
+<td>是否向已填服务发送提醒</td>
+</tr>
+<tr>
+<td>PushPlus / Server酱 / Telegram 密钥</td>
+<td>空</td>
+<td>字符串（最长 300）</td>
+<td>仅存本地，不写日志</td>
+</tr>
+</tbody>
+</table>
+<p>旧配置中的非法值会被安全归一化：例如间隔低于 30 秒会变为 30 秒，高于 600 秒会变为 600 秒，提前分钟数超出 0–120 会回落到默认或边界值。</p>
+<h2 id="13-隐私-权限与数据边界">13. 隐私、权限与数据边界</h2>
+<ul>
+<li><strong>画面</strong>只在本机内存识别，不上传、不存储；原始截图诊断不执行签到。</li>
+<li><strong>语音</strong>默认关闭；启用后使用你授权的共享音轨，可能由浏览器在线服务处理，不读取麦克风，不在插件中保存音频。字幕匹配在本机进行，完整课堂文本不写日志。</li>
+<li><strong>二维码链接</strong>完整形式只存浏览器 session，不写日志；关闭浏览器后不保留。</li>
+<li><strong>Cookie 权限</strong>只用于读取学校登录凭据；凭据不写源码、日志或本地配置。</li>
+<li><strong>storage</strong> 保存课程、课表、偏好、事件基准和摘要结果，不使用云同步。</li>
+<li><strong>学校域名权限</strong>用于课程表格和签到请求；activeTab / scripting 用于手动开启的旧标签页扫描。</li>
+<li><strong>notifications / offscreen</strong> 用于提醒；<strong>alarms</strong> 用于课程检测与课前调度。</li>
+<li><strong>手机推送域名权限</strong>仅在用户填写密钥时申请；密钥只存扩展本地，不写日志，不加载远程脚本。</li>
+<li>屏幕共享由系统选择器授权；本地 WebAssembly 需要 <code>wasm-unsafe-eval</code> CSP。</li>
+</ul>
+<h2 id="14-常见问题排查">14. 常见问题排查</h2>
+<table>
+<thead>
+<tr>
+<th>现象</th>
+<th>常见原因</th>
+<th>处理方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>扫描器显示黑屏</td>
+<td>共享了最小化/受保护视频，或选错来源</td>
+<td>共享课堂标签页，保持扫描窗口可见</td>
+</tr>
+<tr>
+<td>识别不到二维码</td>
+<td>画面太小、模糊、被裁切</td>
+<td>拖动框选放大，确认二维码完整清晰</td>
+</tr>
+<tr>
+<td>提示“其他二维码”</td>
+<td>共享画面里有多个码</td>
+<td>框选课堂二维码区域，或关闭无关页面</td>
+</tr>
+<tr>
+<td>自动签到没有提交</td>
+<td>自动签到开关关闭、未登录、链接格式不符</td>
+<td>检查开关与登录状态；核对链接参数</td>
+</tr>
+<tr>
+<td>显示登录失败</td>
+<td>学校 Cookie 过期或会话未初始化</td>
+<td>打开学校登录页登录后点“重新尝试”</td>
+</tr>
+<tr>
+<td>提示成功但学校没记录</td>
+<td>接口返回结果与本地判定不一致</td>
+<td>以学校记录为准，不要重复提交</td>
+</tr>
+<tr>
+<td>表格一直“等待表格”</td>
+<td>课程页未打开、未登录、页面休眠</td>
+<td>打开签到工具页并登录；检查间隔设置</td>
+</tr>
+<tr>
+<td>课前提醒没响</td>
+<td>开关关闭、被暂停、浏览器关闭或休眠</td>
+<td>检查“课程”页开关与暂停状态</td>
+</tr>
+<tr>
+<td>单双周提醒不准</td>
+<td>锚点不是学期第一周周一</td>
+<td>重新填写正确的周一日期</td>
+</tr>
+<tr>
+<td>手机推送没收到</td>
+<td>未测试、密钥错误、域名权限被拒</td>
+<td>点“测试手机推送”并核对服务后台</td>
+</tr>
+<tr>
+<td>追帧提示“未报告直播边缘”</td>
+<td>视频不是直播或播放器不支持</td>
+<td>改用普通观看或手动刷新直播页</td>
+</tr>
+</tbody>
+</table>
+<h2 id="15-开发者指南-架构-测试-打包与同步">15. 开发者指南：架构、测试、打包与同步</h2>
+<h3 id="15-1-文件地图">15.1 文件地图</h3>
+<table>
+<thead>
+<tr>
+<th>文件</th>
+<th>职责</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>manifest.json</code></td>
+<td>MV3 清单、权限、内容脚本与 CSP</td>
+</tr>
+<tr>
+<td><code>core.js</code></td>
+<td>默认设置、设置归一化、二维码/链接校验、课表计算、表格解析</td>
+</tr>
+<tr>
+<td><code>background.js</code></td>
+<td>Service Worker：调度、消息分发、通知、课程监控、推送</td>
+</tr>
+<tr>
+<td><code>auto-sign.js</code></td>
+<td>登录会话准备、签到提交、结果判定、SHA-256 去重</td>
+</tr>
+<tr>
+<td><code>push.js</code></td>
+<td>PushPlus / Server酱 / Telegram 请求与响应校验</td>
+</tr>
+<tr>
+<td><code>scan-engine.js</code></td>
+<td>ZBar + jsQR 解码封装与 ROI 策略</td>
+</tr>
+<tr>
+<td><code>monitor.html/js/css</code></td>
+<td>可视化扫描器窗口</td>
+</tr>
+<tr>
+<td><code>popup.html/js/css</code></td>
+<td>插件弹窗三标签页</td>
+</tr>
+<tr>
+<td><code>table-content.js</code> / <code>hint-policy.js</code> / <code>captions-content.js</code> / <code>voice-hints.js</code> / <code>live-catchup.js</code></td>
+<td>页面注入脚本与提示策略</td>
+</tr>
+<tr>
+<td><code>tools/validate.py</code></td>
+<td>资源与清单校验</td>
+</tr>
+<tr>
+<td><code>package.py</code></td>
+<td>生成解锁即用 ZIP</td>
+</tr>
+<tr>
+<td><code>tools/publish.ps1</code></td>
+<td>校验、覆盖安装目录、提交与推送</td>
+</tr>
+<tr>
+<td><code>tests/</code></td>
+<td>Node 逻辑回归与 Playwright 浏览器冒烟测试</td>
+</tr>
+</tbody>
+</table>
+<h3 id="15-2-本地回归测试">15.2 本地回归测试</h3>
+<p>依赖 Node.js 24 与 Python 3.9+：</p>
+<pre><code class="language-bash">node --test tests/core.test.cjs tests/worker.test.cjs tests/auto-sign.test.cjs tests/hints.test.cjs tests/catchup.test.cjs tests/push.test.cjs
+python tools/validate.py
+</code></pre>
+<p>六组逻辑回归覆盖：链接校验与防重、签到结果判定、登录失败/超时/取消、课表调度与改期去重、暂停恢复、设置迁移、监控通知清理、直播追帧与刷新、手机推送响应校验。</p>
+<p>浏览器冒烟测试（需 Playwright 与 Edge）：</p>
+<pre><code class="language-bash">npm install --no-save playwright
+node tests/browser-smoke.cjs
+node tests/screen-smoke.cjs
+node tests/hints-browser.cjs
+</code></pre>
+<p>可用 <code>SJTU_PLAYWRIGHT_MODULE</code>、<code>SJTU_EDGE_PATH</code> 指定模块或 Edge 路径。浏览器测试使用合成课堂帧、模拟学校 Cookie/接口/通知；ZBar WASM 在浏览器中真实执行。模拟测试<strong>不能证明真实课堂接口、画质、屏幕共享授权、Windows 提醒和中文识别准确率</strong>。</p>
+<h3 id="15-3-打包与发布">15.3 打包与发布</h3>
+<pre><code class="language-bash">python package.py
+</code></pre>
+<p>生成的 ZIP 中 <code>manifest.json</code> 位于根目录。仓库 <code>.github/workflows/test.yml</code> 在推送到 <code>main</code> 后运行回归测试、资源校验并上传 Artifacts。</p>
+<p>Windows 下推荐：</p>
+<pre><code class="language-powershell">.\tools\publish.ps1 -Message &quot;描述这次更新&quot;
+</code></pre>
+<p>脚本会运行回归与资源检查、确认未覆盖远端新提交、把运行时文件覆盖到已配置安装目录、提交已跟踪文件并推送 <code>main</code>。新文件必须先 <code>git add</code> 或通过 <code>-IncludePaths</code> 显式传入；脚本不保存令牌，也不强制推送。</p>
+<p><code>.publish-local.json</code>（被 Git 忽略）示例：</p>
+<pre><code class="language-json">{
+  &quot;node&quot;: &quot;node&quot;,
+  &quot;python&quot;: &quot;python&quot;,
+  &quot;installDirectories&quot;: [&quot;D:/your-installed-extension&quot;]
+}
+</code></pre>
+<p>安装目录必须已含同名插件 <code>manifest.json</code>；源码覆盖后在 Edge 扩展页点“重新加载”。不要把本机配置、真实二维码、Cookie、日志或用户截图提交到 GitHub。</p>
+<h3 id="15-4-贡献约定">15.4 贡献约定</h3>
+<ul>
+<li>每次代码更新后运行相关测试、检查 diff、只提交审阅过的项目文件，并核对远端提交。</li>
+<li>不强制推送，不覆盖无关远端工作，不发布密钥。</li>
+<li>保留课程、偏好和用户的自动签到选择；保留手动屏幕共享确认与保守的结果判定。</li>
+<li>明确区分回归测试、浏览器测试和真实课堂验证。</li>
+<li>第三方许可与源码归档需随分发产物保留。</li>
+</ul>
+<h2 id="16-附录-术语-速查与学习路线">16. 附录：术语、速查与学习路线</h2>
+<h3 id="16-1-术语表">16.1 术语表</h3>
+<table>
+<thead>
+<tr>
+<th>术语</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ROI</td>
+<td>画面中手动框选或自动追踪的二维码识别区域</td>
+</tr>
+<tr>
+<td>直播边缘</td>
+<td>播放器报告的可播放区间末端，用于判断是否追上直播</td>
+</tr>
+<tr>
+<td>追帧</td>
+<td>临时提高播放速度以接近直播边缘，随后恢复原速</td>
+</tr>
+<tr>
+<td>表格监控</td>
+<td>定期读取 Canvas 签到工具表格并提醒新活动</td>
+</tr>
+<tr>
+<td>独立签到系统</td>
+<td><code>qiandao.sjtu.edu.cn/qd.php</code>，只提示手动打开</td>
+</tr>
+<tr>
+<td>去重记录</td>
+<td>用 SHA-256 标识避免同一签到重复提交，最多 200 项 / 7 天</td>
+</tr>
+</tbody>
+</table>
+<h3 id="16-2-常用操作速查">16.2 常用操作速查</h3>
+<table>
+<thead>
+<tr>
+<th>想做什么</th>
+<th>去哪里</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>扫课堂二维码</td>
+<td>插件 → 打开屏幕扫描器（推荐）</td>
+</tr>
+<tr>
+<td>追直播进度</td>
+<td>直播页 → 插件 → 当前直播追帧</td>
+</tr>
+<tr>
+<td>检查学校登录</td>
+<td>监控 → 运行状态 → 检查登录状态</td>
+</tr>
+<tr>
+<td>添加 Canvas 课程</td>
+<td>课程 → 签到表格监控 → 添加监控课程</td>
+</tr>
+<tr>
+<td>改提前提醒时间</td>
+<td>课程 → 课前提醒 → 提前提醒分钟数</td>
+</tr>
+<tr>
+<td>节假日暂停提醒</td>
+<td>课程 → 课前提醒 → 暂停至当天结束</td>
+</tr>
+<tr>
+<td>配置手机推送</td>
+<td>设置 → 手机推送</td>
+</tr>
+<tr>
+<td>查看最近事件</td>
+<td>设置 → 最近事件</td>
+</tr>
+<tr>
+<td>更新已安装扩展</td>
+<td><code>edge://extensions</code> → 重新加载</td>
+</tr>
+</tbody>
+</table>
+<h3 id="16-3-推荐学习路线">16.3 推荐学习路线</h3>
+<ol>
+<li><strong>第一次上课前</strong>：读第 2、3 章，完成安装、登录与通知测试。</li>
+<li><strong>第一次扫码后</strong>：读第 5、8 章，理解什么样的码会被提交、如何看诊断。</li>
+<li><strong>开始用监控</strong>：读第 9、10 章，把常用课程和课表填进去。</li>
+<li><strong>需要远程提醒</strong>：读第 6、11 章，配置追帧和手机推送。</li>
+<li><strong>想改造或排错</strong>：读第 13、14、15 章，按边界约束扩展示。</li>
+</ol>
+<hr />
+<p>本教程根据 <code>determine123/sjtu-canvas-reminder</code> v2.8.0 源码与 README 整理。源码地址：<a href="https://github.com/determine123/sjtu-canvas-reminder">https://github.com/determine123/sjtu-canvas-reminder</a>。项目采用 MIT License；第三方库许可见 <code>THIRD_PARTY_NOTICES.md</code>。</p>
+
+      <div class="footer">
+        <span>根据 determine123/sjtu-canvas-reminder v2.8.0 源码与 README 整理 · 2026-12-08</span>
+        <a href="#top">回到顶部 ↑</a>
+      </div>
+    </article>
+  </main>
+</div>
+
+<div class="back-top" id="backTop"><button aria-label="回到顶部">↑</button></div>
+
+<script>
+(function () {
+  const root = document.documentElement;
+  const body = document.body;
+
+  // 主题
+  const saved = localStorage.getItem('sjtu-reminder-guide-theme');
+  const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  root.dataset.theme = saved || (prefersDark ? 'dark' : 'light');
+  const themeBtn = document.getElementById('themeBtn');
+  const themeIcon = document.getElementById('themeIcon');
+  function syncThemeIcon() {
+    themeIcon.innerHTML = root.dataset.theme === 'dark'
+      ? '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'
+      : '<path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8Z"/>';
+  }
+  syncThemeIcon();
+  themeBtn.addEventListener('click', function () {
+    root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    localStorage.setItem('sjtu-reminder-guide-theme', root.dataset.theme);
+    syncThemeIcon();
+  });
+
+  // 代码复制
+  document.querySelectorAll('#article pre').forEach(function (pre) {
+    const wrap = document.createElement('div');
+    wrap.className = 'code-block';
+    const head = document.createElement('div');
+    head.className = 'code-head';
+    const code = pre.querySelector('code');
+    const lang = code && code.className ? code.className.replace('language-', '') : 'text';
+    const label = document.createElement('span');
+    label.textContent = lang;
+    const btn = document.createElement('button');
+    btn.className = 'copy-btn';
+    btn.type = 'button';
+    btn.textContent = '复制';
+    btn.addEventListener('click', async function () {
+      try {
+        await navigator.clipboard.writeText(pre.innerText);
+        btn.textContent = '已复制 ✓';
+      } catch (e) {
+        btn.textContent = '请手动选择';
+      }
+      setTimeout(function () { btn.textContent = '复制'; }, 1600);
+    });
+    head.appendChild(label);
+    head.appendChild(btn);
+    pre.parentNode.insertBefore(wrap, pre);
+    wrap.appendChild(head);
+    wrap.appendChild(pre);
+  });
+
+  // 标题锚点
+  document.querySelectorAll('#article h2[id], #article h3[id]').forEach(function (h) {
+    const a = document.createElement('a');
+    a.className = 'anchor';
+    a.href = '#' + h.id;
+    a.textContent = '¶';
+    a.setAttribute('aria-label', '链接到本节');
+    h.appendChild(a);
+  });
+
+  // 外链新窗口
+  document.querySelectorAll('#article a[href^="http"]').forEach(function (a) {
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+  });
+
+  // 搜索过滤
+  const search = document.getElementById('search');
+  const links = Array.from(document.querySelectorAll('.nav-link'));
+  const empty = document.getElementById('navEmpty');
+  search.addEventListener('input', function () {
+    const q = search.value.trim().toLowerCase();
+    let shown = 0;
+    links.forEach(function (link) {
+      const hit = !q || link.textContent.toLowerCase().includes(q);
+      link.style.display = hit ? '' : 'none';
+      if (hit) shown++;
+    });
+    empty.style.display = shown ? 'none' : 'block';
+  });
+  document.addEventListener('keydown', function (e) {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      search.focus();
+      search.select();
+    }
+    if (e.key === 'Escape' && document.activeElement === search) {
+      search.value = '';
+      search.dispatchEvent(new Event('input'));
+      search.blur();
+    }
+  });
+
+  // 移动端菜单
+  const menuBtn = document.getElementById('menuBtn');
+  const backdrop = document.getElementById('backdrop');
+  function closeNav() { body.classList.remove('nav-open'); }
+  menuBtn.addEventListener('click', function () { body.classList.toggle('nav-open'); });
+  backdrop.addEventListener('click', closeNav);
+
+  // 滚动进度 / 回到顶部
+  const progress = document.getElementById('progress');
+  const backTop = document.getElementById('backTop');
+  function onScroll() {
+    const h = document.documentElement;
+    const max = h.scrollHeight - h.clientHeight;
+    progress.style.width = (max > 0 ? (h.scrollTop / max) * 100 : 0) + '%';
+    backTop.classList.toggle('show', h.scrollTop > 600);
+  }
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+  backTop.querySelector('button').addEventListener('click', function () {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+
+  // 目录高亮
+  const navById = new Map(links.map(function (a) { return [a.dataset.target, a]; }));
+  const headings = Array.from(document.querySelectorAll('#article h2[id], #article h3[id]'));
+  const observer = new IntersectionObserver(function (entries) {
+    entries.forEach(function (entry) {
+      if (!entry.isIntersecting) return;
+      links.forEach(function (a) { a.classList.remove('active'); });
+      const active = navById.get(entry.target.id);
+      if (active) {
+        active.classList.add('active');
+        active.scrollIntoView({ block: 'nearest' });
+      }
+    });
+  }, { rootMargin: '-90px 0px -70% 0px', threshold: 0 });
+  headings.forEach(function (h) { observer.observe(h); });
+  links.forEach(function (a) { a.addEventListener('click', closeNav); });
+})();
+</script>
+</body>
+</html>
