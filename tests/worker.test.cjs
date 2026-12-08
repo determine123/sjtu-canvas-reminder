@@ -166,3 +166,52 @@ test('phone push is opt-in, limited to alert kinds and never logs service secret
  await w.ctx.dispatch({type:'saveSettings',settings:{mobilePush:false}},{});
  await w.ctx.notify('test','测试标题','测试正文',{kind:'test'});assert.equal(calls,4);
 });
+
+
+test('one-click manual sign works with auto-sign off, from a pasted link or a recent QR, without persisting the token',async()=>{
+ const w=worker();await vm.runInContext('queue',w.ctx);assert.equal(w.data.local.settings.autoSign,false);
+ let calls=0,submitted;w.ctx.AutoSign.submit=async(u)=>{calls++;submitted=u;return {status:'success',message:'服务端确认',attempted:true};};
+ const pasted=await w.ctx.dispatch({type:'manualSign',tabId:7,url:'  '+url+'  '},{});
+ assert.equal(calls,1);assert.equal(submitted,url);assert.equal(pasted.result.status,'success');assert.equal(pasted.result.newAttempt,true);
+ assert.equal(w.data.session['manualResult:7'].status,'success');assert.ok(w.notices.some(n=>/手动签到成功/.test(n.title)));
+ const repeated=await w.ctx.dispatch({type:'manualSign',tabId:7,url},{});
+ assert.equal(calls,1);assert.equal(repeated.result.status,'duplicate');assert.equal(repeated.result.canForce,true);
+ const forced=await w.ctx.dispatch({type:'manualSign',tabId:7,url,force:true},{});
+ assert.equal(calls,2);assert.equal(forced.result.status,'success');
+ // Same attendance discovered by the scanner is deduplicated through the shared ledger.
+ w.data.session['qr:7']={url,time:Date.now()};
+ const scanned=await w.ctx.dispatch({type:'manualSign',tabId:7},{});
+ assert.equal(calls,2);assert.equal(scanned.result.status,'duplicate');
+ assert.equal(JSON.stringify(w.data.local).includes('rollCallToken'),false);
+ await assert.rejects(w.ctx.dispatch({type:'manualSign',tabId:7,url:'https://evil.test/sign'},{}));
+ await assert.rejects(w.ctx.dispatch({type:'manualSign',tabId:9,url:'https://qiandao.sjtu.edu.cn/qd.php?x=1'},{}));
+});
+test('manual sign exposes state, rejects stale QR, and blocks an in-flight attendance',async()=>{
+ const w=worker();await vm.runInContext('queue',w.ctx);let calls=0;
+ w.ctx.AutoSign.submit=async()=>{calls++;return {status:'success',message:'确认',attempted:true};};
+ w.data.session['qr:7']={url,time:Date.now()-300001};
+ await assert.rejects(w.ctx.dispatch({type:'manualSign',tabId:7},{}),/近期二维码/);
+ w.data.session['qr:7']={url,time:Date.now()};
+ w.chrome.runtime.sendMessage=async()=>{};
+ await w.ctx.dispatch({type:'manualSign',tabId:7},{});
+ const state=await w.ctx.getState(7);assert.equal(state.manualSign.status,'success');assert.equal(state.qr.canOpen,true);
+ const pending=await w.ctx.manualSign(w.ctx.Core.qr(url),{tabId:8});assert.equal(pending.status,'duplicate');
+ // The ledger key is courseCode + signHistoryId; a rotated token alone is still the same attendance.
+ const rotated=await w.ctx.manualSign(w.ctx.Core.qr(url.replace('Token=t','Token=other')),{tabId:8});
+ assert.equal(rotated.status,'duplicate');assert.equal(calls,1);
+ const otherUrl=url.replace('signHistoryId=h','signHistoryId=other');
+ const otherKey=await w.ctx.AutoSign.digest(w.ctx.Core.qr(otherUrl).key);
+ w.data.local.autoSignLedger={[otherKey]:{status:'checking',time:Date.now(),attempted:false}};
+ const inFlight=await w.ctx.manualSign(w.ctx.Core.qr(otherUrl),{tabId:8});
+ assert.equal(inFlight.status,'busy');assert.equal(calls,1);
+});
+test('manual sign is independent of auto-sign toggle and reports needs-login without replaying',async()=>{
+ const w=worker();await vm.runInContext('queue',w.ctx);w.data.local.settings.autoSign=false;
+ let calls=0;w.ctx.AutoSign.submit=async()=>{calls++;return {status:'needs-login',message:'请先登录',attempted:false};};
+ const first=await w.ctx.dispatch({type:'manualSign',tabId:7,url},{});
+ assert.equal(calls,1);assert.equal(first.result.status,'needs-login');assert.equal(first.result.newAttempt,true);
+ const second=await w.ctx.dispatch({type:'manualSign',tabId:7,url},{});
+ assert.equal(calls,2);assert.equal(second.result.status,'needs-login');
+ await w.ctx.dispatch({type:'saveSettings',settings:{autoSign:false}},{});
+ assert.equal(w.data.local.settings.autoSign,false);
+});

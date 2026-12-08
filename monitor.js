@@ -44,7 +44,7 @@ async function reportTarget(code,token){
   if(reports.size>100)reports.delete(reports.keys().next().value);
   $('status').textContent='已识别 · 正在提交，扫描继续进行';
   try{const response=await send('monitorFound',{url:code.target.url});if(!running||token!==epoch)return;
-    const result=response.signResult;$('result').textContent=result?.message||'已识别签到码并发出提醒，请打开学校页面完成签到';$('open').disabled=false;$('retry').hidden=!result||!['needs-login','cancelled'].includes(result.status);
+    const result=response.signResult;$('result').textContent=result?.message||'已识别签到码并发出提醒，请打开学校页面完成签到';$('open').disabled=false;$('manualSign').disabled=false;$('retry').hidden=!result||!['needs-login','cancelled'].includes(result.status);
     $('status').textContent=result?.status==='success'?'服务端确认签到成功 · 请核对记录':'已发现签到码 · '+(result?'查看右侧处理结果':'已提醒');
     const t=result?.timings;$('signTiming').textContent=t?`登录准备 ${t.authMs} ms / 接口 ${t.requestMs} ms / 总计 ${t.totalMs} ms`:`处理 ${Math.round(performance.now()-now)} ms`;
     await refreshLiveOnce();
@@ -71,7 +71,7 @@ async function tick(){
     if(!busy){if(work.width!==video.videoWidth||work.height!==video.videoHeight){work.width=video.videoWidth;work.height=video.videoHeight;autoROI=null;}workCtx.drawImage(video,0,0);preview();await analyze(true);}
   }finally{if(running)timer=setTimeout(tick,Math.max(40,(Date.now()<boostUntil?100:250)-(performance.now()-began)));}
 }
-async function stop(){captionsActive=false;voice.stop();boostUntil=0;$('voiceStatus').textContent='语音识别已停止';$('hintStatus').textContent='扫描已停止，语音与字幕不会触发提交';$('captionStatus').textContent='扫描停止后字幕绑定将解除';epoch++;running=false;clearTimeout(timer);for(const track of stream?.getTracks()||[])track.stop();stream=null;video.srcObject=null;$('start').disabled=false;$('stop').disabled=true;$('status').textContent='扫描已停止';try{await send('monitorStop');}catch(e){$('result').textContent=e.message;}}
+async function stop(){captionsActive=false;voice.stop();boostUntil=0;$('manualSign').disabled=!($('manualUrl').value.trim());$('manualForce').hidden=true;$('voiceStatus').textContent='语音识别已停止';$('hintStatus').textContent='扫描已停止，语音与字幕不会触发提交';$('captionStatus').textContent='扫描停止后字幕绑定将解除';epoch++;running=false;clearTimeout(timer);for(const track of stream?.getTracks()||[])track.stop();stream=null;video.srcObject=null;$('start').disabled=false;$('stop').disabled=true;$('status').textContent='扫描已停止';try{await send('monitorStop');}catch(e){$('result').textContent=e.message;}}
 $('start').onclick=async()=>{
   try{
     $('status').textContent='请选择课堂标签页、窗口或屏幕进行共享';
@@ -81,6 +81,8 @@ $('start').onclick=async()=>{
   }catch(e){for(const track of stream?.getTracks()||[])track.stop();stream=null;$('status').textContent=e.name==='NotAllowedError'?'未开始共享：请重新选择课堂标签页、窗口或屏幕':'无法开始扫描：'+e.message;}
 };
 $('stop').onclick=stop;$('open').onclick=()=>send('qrOpen').catch(e=>{$('result').textContent=e.message;});$('retry').onclick=()=>send('autoRetry').then(()=>send('state')).then(r=>{$('result').textContent=r.autoSign?.message||'请查看提醒结果';}).catch(e=>{$('result').textContent=e.message;});$('ack').onclick=()=>send('ack',{id:'qr:'+tabId}).catch(e=>{$('result').textContent=e.message;});
+$('manualUrl').oninput=()=>{$('manualSign').disabled=!($('manualUrl').value.trim()||!$('open').disabled);};
+for(const [id,force] of [['manualSign',false],['manualForce',true]])$(id).onclick=async()=>{const b=$(id);b.disabled=true;try{const r=await send('manualSign',{url:$('manualUrl').value.trim(),force});$('manualResult').textContent=r.result?.message||'已完成处理';$('manualForce').hidden=!r.result?.canForce;}catch(e){$('manualResult').textContent=e.message;}finally{b.disabled=false;}};
 $('autoSign').onchange=()=>send('saveSettings',{settings:{autoSign:$('autoSign').checked}}).catch(e=>{$('result').textContent=e.message;});
 $('file').onchange=async event=>{const file=event.target.files[0];if(!file)return;await stop();staticFrame=true;roi=null;autoROI=null;try{const image=await createImageBitmap(file);work.width=image.width;work.height=image.height;workCtx.drawImage(image,0,0);image.close();preview();$('clearROI').disabled=false;$('status').textContent='截图识别测试 · 不提交签到';await analyze(false);}catch(e){$('status').textContent='无法读取图片：'+e.message;}event.target.value='';};
 function point(e){const rect=canvas.getBoundingClientRect();return {x:Math.min(1,Math.max(0,(e.clientX-rect.left)/rect.width)),y:Math.min(1,Math.max(0,(e.clientY-rect.top)/rect.height))};}

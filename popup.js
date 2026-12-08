@@ -27,6 +27,8 @@ function render(){
   pauseDate.min=shanghaiDate();pauseDate.max=shanghaiDate(364);if(!pauseDate.value)pauseDate.value=paused?new Date(pauseUntil+8*3600000).toISOString().slice(0,10):shanghaiDate();
   pauseDate.disabled=!state.settings.lessonsEnabled;$('pauseLessons').disabled=!state.settings.lessonsEnabled;$('resumeLessons').disabled=!paused;
   $('autoSignResult').hidden=!result;$('autoSignResult').textContent=result?.message||'';
+  const manual=state.manualSign;$('manualResult').hidden=!manual;$('manualResult').textContent=manual?.message||'';
+  $('manualForce').hidden=!manual?.canForce;$('manualSign').disabled=!($('manualUrl').value.trim()||q.canOpen);
   $('autoRetry').hidden=!state.settings.autoSign||!result||!['needs-login','cancelled'].includes(result.status);$('autoRetry').disabled=!q.running||!q.canOpen;$('qrStatus').textContent=q.status||'尚未开启';$('qrTime').textContent=q.lastScan?'最近扫描 '+time(q.lastScan)+(q.width?' · '+q.width+'×'+q.height:''):'每 2.5 秒检查可见课堂画面';
   $('qrPill').textContent=q.running?'已开启':'未开启';$('qrPill').classList.toggle('on',Boolean(q.running));$('scanDot').classList.toggle('on',Boolean(q.running));
   $('qrStart').disabled=Boolean(q.running);$('qrStop').disabled=!q.running;$('qrOpen').disabled=!q.canOpen;
@@ -52,6 +54,8 @@ async function refresh(){if(loading)return;loading=true;try{state=await send('st
 async function run(type,data={}){message('');try{const r=await send(type,data);if(r.audioStopped===false)message('通知已处理，但声音停止失败，请重新加载插件');await refresh();return true;}catch(e){message(e.message);return false;}}
 for(const button of document.querySelectorAll('[data-page]'))button.onclick=()=>{for(const b of document.querySelectorAll('[data-page]')){const selected=b===button;b.classList.toggle('selected',selected);b.setAttribute('aria-selected',String(selected));}for(const p of document.querySelectorAll('.page'))p.hidden=p.id!==button.dataset.page;message('');};
 for(const [id,type] of [['openMonitor','openMonitor'],['qrStart','qrStart'],['qrStop','qrStop'],['qrOpen','qrOpen'],['autoRetry','autoRetry'],['test','test'],['clearLogs','clearLogs']])$(id).onclick=async()=>{const b=$(id);b.disabled=true;await run(type,{tabId});if(['test','clearLogs','openMonitor'].includes(id))b.disabled=false;};
+$('manualUrl').oninput=()=>{$('manualSign').disabled=!($('manualUrl').value.trim()||state?.qr?.canOpen);};
+for(const [id,force] of [['manualSign',false],['manualForce',true]])$(id).onclick=async()=>{const b=$(id);b.disabled=true;message('');try{const r=await send('manualSign',{tabId,url:$('manualUrl').value.trim(),force});$('manualResult').hidden=false;$('manualResult').textContent=r.result?.message||'已完成处理';await refresh();}catch(e){message(e.message);}finally{b.disabled=false;}};
 for(const key of ['mobilePush','pushplusToken','serverchanSendKey','telegramBotToken','telegramChatId'])$(key).onchange=async()=>{
   if(key==='mobilePush'){await run('saveSettings',{settings:{mobilePush:$(key).checked}});return;}
   const candidate={pushplusToken:$('pushplusToken').value.trim(),serverchanSendKey:$('serverchanSendKey').value.trim(),telegramBotToken:$('telegramBotToken').value.trim(),telegramChatId:$('telegramChatId').value.trim()};

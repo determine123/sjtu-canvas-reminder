@@ -1,5 +1,6 @@
 importScripts('core.js','auto-sign.js','hint-policy.js','hint-background.js','push.js');
 const signControllers=new Map();
+const manualControllers=new Map();
 const cancelledSignTabs=new Set();let autoSigningPaused=false;
 let queue=Promise.resolve(),audioCreation;
 const local=chrome.storage.local,session=chrome.storage.session;
@@ -146,6 +147,35 @@ async function attemptAutoSign(target,tabId,retry=false){
     return {...result,newAttempt:true};
   }finally{if(signControllers.get(tabId)===controller)signControllers.delete(tabId);}
 }
+// One-click manual sign-in: an explicit user action that is independent of the
+// automatic-signing switch. Uses the same conservative submit path and ledger
+// so a manual click can never double-submit an attendance already confirmed.
+async function manualSign(target,{tabId,force=false}={}){
+  if(!target||!Core.qr(target.url))throw Error('签到链接无效，请粘贴完整的上交签到链接');
+  const key=await AutoSign.digest(target.key),now=Date.now();
+  const {autoSignLedger={}}=await local.get('autoSignLedger');
+  for(const hash of Object.keys(autoSignLedger))if(now-autoSignLedger[hash].time>7*86400000)delete autoSignLedger[hash];
+  const old=autoSignLedger[key];
+  if(old&&['checking','submitting'].includes(old.status))return {status:'busy',message:'这次签到正在处理中，请稍候核对学校记录，不要重复提交',attempted:false,newAttempt:false};
+  if(old?.status==='success'&&!force)return {status:'duplicate',message:'服务端已确认本次签到成功，为避免重复提交未再次发送；如学校记录仍显示未签到，可确认后继续提交',attempted:false,canForce:true,newAttempt:false};
+  const controller=new AbortController();manualControllers.set(tabId,controller);
+  try{
+    controller.signal.throwIfAborted();
+    autoSignLedger[key]={status:'checking',time:now,attempted:false,manual:true};
+    const bounded=Object.fromEntries(Object.entries(autoSignLedger).sort((a,b)=>b[1].time-a[1].time).slice(0,200));
+    await local.set({autoSignLedger:bounded});
+    await bump('signAttempts');
+    const outcome=await AutoSign.submit(target.url,{signal:controller.signal,beforeSubmit:async()=>{
+      controller.signal.throwIfAborted();
+      bounded[key]={status:'submitting',time:Date.now(),attempted:true,manual:true};await local.set({autoSignLedger:bounded});
+    }});
+    const result={...outcome,time:Date.now(),manual:true};
+    bounded[key]=result;await local.set({autoSignLedger:bounded});
+    await session.set({['manualResult:'+tabId]:result});
+    await log('manual',`手动签到 ${result.status}：${result.message}`);
+    return {...result,newAttempt:true};
+  }finally{if(manualControllers.get(tabId)===controller)manualControllers.delete(tabId);}
+}
 async function foundQR(m,sender){
   const id=sender.tab?.id,target=Core.qr(m.url);if(!target||id===undefined||sender.frameId!==0||!(await session.get('qrEnabled:'+id))['qrEnabled:'+id])throw Error('扫描未启用或二维码无效');
   await bump('qrFinds');
@@ -164,7 +194,7 @@ async function foundQR(m,sender){
 async function getState(tabId){
   const data=await config(),extra=await local.get(['courseStates','logs','due']),{pending={},stats={}}=await session.get(['pending','stats']);let qr={running:false,status:'尚未开启'};
   if(Number.isInteger(tabId))try{qr=await chrome.tabs.sendMessage(tabId,{type:'qrState'})||qr;}catch{}
-  const target=(await session.get('qr:'+tabId))['qr:'+tabId];return {...data,...extra,pending,stats,qr:{...qr,canOpen:Core.fresh(target)},autoSign:(await session.get('signResult:'+tabId))['signResult:'+tabId]};
+  const target=(await session.get('qr:'+tabId))['qr:'+tabId];return {...data,...extra,pending,stats,qr:{...qr,canOpen:Core.fresh(target)},autoSign:(await session.get('signResult:'+tabId))['signResult:'+tabId],manualSign:(await session.get('manualResult:'+tabId))['manualResult:'+tabId]};
 }
 async function dispatch(m,sender){
   switch(m.type){
@@ -215,6 +245,17 @@ async function dispatch(m,sender){
       const result=await attemptAutoSign(Core.qr(t.url),m.tabId,true);
       await notify('qr:'+m.tabId,result.status==='success'?'自动签到成功 · 服务端确认':'自动签到需要处理',result.message,{kind:'qr',tabId:m.tabId});break;
     }
+    case 'manualSign':{
+      const pasted=typeof m.url==='string'?m.url.trim():'';
+      let target;
+      if(pasted){target=Core.qr(pasted);if(!target){const other=Core.otherQr(pasted);throw Error(other?other.description:'链接不是有效的上交课堂签到地址');}
+        await session.set({['qr:'+m.tabId]:{url:target.url,time:Date.now()}});}
+      else{const t=(await session.get('qr:'+m.tabId))['qr:'+m.tabId];if(!Core.fresh(t))throw Error('没有近期二维码，请扫描课堂二维码或粘贴签到链接');target=Core.qr(t.url);}
+      const result=await manualSign(target,{tabId:m.tabId,force:m.force===true});
+      if(!result.newAttempt)await session.set({['manualResult:'+m.tabId]:result});
+      if(result.newAttempt)await notify('qr:'+m.tabId,result.status==='success'?'手动签到成功 · 服务端确认':'手动签到需要处理',result.message,{kind:'qr',tabId:m.tabId});
+      return {result};
+    }
     case 'qrFound':return await foundQR(m,sender);
     case 'qrOpen':{const target=(await session.get('qr:'+m.tabId))['qr:'+m.tabId];if(!Core.fresh(target))throw Error('没有近期二维码，请回到课堂重新扫描');await chrome.tabs.create({url:Core.qr(target.url).url});await ack('qr:'+m.tabId);break;}
     case 'tableReport':await tableReport(m,sender);break;
@@ -240,7 +281,7 @@ chrome.runtime.onMessage.addListener((m,sender,reply)=>{
   if(!m||sender.id!==chrome.runtime.id||m.type==='audio')return;
   const ui=[chrome.runtime.getURL('popup.html'),chrome.runtime.getURL('monitor.html')].includes(sender.url);if(!ui&&!pageTypes.includes(m.type))return;
   // Cancellation must reach an in-flight request without waiting behind it in the queue.
-  if(ui&&['qrStop','monitorStop'].includes(m.type)){cancelledSignTabs.add(m.tabId);signControllers.get(m.tabId)?.abort();}
+  if(ui&&['qrStop','monitorStop'].includes(m.type)){cancelledSignTabs.add(m.tabId);signControllers.get(m.tabId)?.abort();manualControllers.get(m.tabId)?.abort();}
   if(ui&&m.type==='saveSettings'&&m.settings?.autoSign===false){autoSigningPaused=true;for(const controller of signControllers.values())controller.abort();}
   const send=p=>p.then(data=>reply({ok:true,...data})).catch(e=>reply({ok:false,error:e.message||'操作失败'}));
   if(m.type==='captionReport'){send(deliverCaption(m,sender));return true;}
@@ -255,7 +296,7 @@ chrome.alarms.onAlarm.addListener(a=>enqueue(()=>a.name==='poll'?poll():a.name==
 chrome.notifications.onButtonClicked.addListener((id,index)=>enqueue(async()=>{if(index===0)try{await openTarget(id);}catch(e){await log('error',e.message);}else await ack(id);}));
 chrome.notifications.onClicked.addListener(id=>enqueue(async()=>{try{await openTarget(id);}catch(e){await log('error',e.message);}}));
 chrome.notifications.onClosed.addListener((id,byUser)=>{if(byUser)enqueue(()=>ack(id));});
-chrome.tabs.onRemoved.addListener(id=>{signControllers.get(id)?.abort();enqueue(async()=>{await unbindCaptions(id);await session.remove(['qrEnabled:'+id,'qr:'+id,'signResult:'+id]);await ack('qr:'+id);});});
+chrome.tabs.onRemoved.addListener(id=>{signControllers.get(id)?.abort();manualControllers.get(id)?.abort();enqueue(async()=>{await unbindCaptions(id);await session.remove(['qrEnabled:'+id,'qr:'+id,'signResult:'+id,'manualResult:'+id]);await ack('qr:'+id);});});
 chrome.runtime.onInstalled.addListener(()=>enqueue(plan));
 chrome.runtime.onStartup.addListener(()=>enqueue(async()=>{await badge();await plan();await poll();}));
 async function configureAutomaticSigning(){
